@@ -84,10 +84,11 @@
         <button type="button" data-page="myworks">أعمالي</button>
         <button type="button" data-page="people">الأشخاص</button>
         <button type="button" data-page="rankings">الترتيب</button>
+        <button type="button" data-page="settings">الإعدادات</button>
       </nav>
       <div class="top-actions">
         <button type="button" class="live-pill" id="livePill" title="الأشخاص">
-          <span class="live-dot"></span><span id="liveCount">0</span> بيكتبوا دلوقتي
+          <span class="live-dot"></span><span id="liveCount">0</span> <span data-i18n="live_now">بيكتبوا دلوقتي</span>
         </button>
         <span class="user-chip" id="sessionUser"></span>
         <button type="button" class="btn ghost-light small" id="logoutBtn">خروج</button>
@@ -168,11 +169,11 @@
       </div>
 
       <div class="stats-line">
-        <span>⏱️ <strong id="edTime">00:00:00</strong></span>
-        <span>📝 الجلسة <strong id="edSessionWords">0</strong></span>
-        <span>📄 النص <strong id="edDocWords">0</strong></span>
-        <span>🏃 <strong id="edSpeed">0</strong>/د</span>
-        <span>🏆 <strong id="edTotalTime">0 د</strong></span>
+        <span>⏱️ <span data-i18n="st_time">الوقت</span> <strong id="edTime">00:00:00</strong></span>
+        <span>📝 <span data-i18n="st_session">الجلسة</span> <strong id="edSessionWords">0</strong></span>
+        <span>📄 <span data-i18n="st_doc">النص</span> <strong id="edDocWords">0</strong></span>
+        <span>🏃 <strong id="edSpeed">0</strong><span data-i18n="st_speed">/د</span></span>
+        <span>🏆 <span data-i18n="st_total">الإجمالي</span> <strong id="edTotalTime">0 د</strong></span>
       </div>
       <p class="timer-status" id="timerStatus"></p>
       <p class="save-line"><span id="saveStatus"></span></p>
@@ -202,8 +203,46 @@
 
     <!-- الترتيب -->
     <section id="page-rankings" class="page">
-      <h2>👑 الترتيب</h2>
-      <div id="rankList"></div>
+      <h2>👑 <span data-i18n="nav_rankings">الترتيب</span></h2>
+      <div class="rank-section">
+        <div class="rank-head">
+          <h3 data-i18n="rank_day">اليوم</h3>
+          <input type="date" id="rankDayPicker">
+        </div>
+        <div id="rankDayList"></div>
+      </div>
+      <div class="rank-section">
+        <div class="rank-head">
+          <h3 data-i18n="rank_month">الشهر</h3>
+          <input type="month" id="rankMonthPicker">
+        </div>
+        <div id="rankMonthList"></div>
+      </div>
+      <div class="rank-section">
+        <div class="rank-head">
+          <h3 data-i18n="rank_year">السنة</h3>
+          <select id="rankYearPicker"></select>
+        </div>
+        <div id="rankYearList"></div>
+      </div>
+    </section>
+
+    <!-- الإعدادات -->
+    <section id="page-settings" class="page">
+      <h2>⚙️ <span data-i18n="nav_settings">الإعدادات</span></h2>
+      <div class="card">
+        <div class="setting-row">
+          <span data-i18n="settings_lang">اللغة</span>
+          <div class="segmented lang-seg" id="langSeg">
+            <button type="button" data-lang="ar">العربية</button>
+            <button type="button" data-lang="en">English</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings_dark">الوضع الليلي</span>
+          <button type="button" class="btn" id="themeToggleBtn">🌙</button>
+        </div>
+      </div>
     </section>
 
   </main>

@@ -79,6 +79,12 @@ service cloud.firestore {
         && id.matches(request.auth.uid + '_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]');
     }
 
+    match /dailyWorks/{id} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && id.matches(request.auth.uid + '_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_.*');
+    }
+
     match /presence/{uid} {
       allow read: if request.auth != null;
       allow write: if request.auth != null && request.auth.uid == uid;

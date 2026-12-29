@@ -25,6 +25,117 @@
     return { key: "custom", icon: "📝", name: String(typeVal || "عمل") };
   }
 
+  /* ---------------- اللغة والثيم (الإعدادات) ---------------- */
+  var LANG = "ar";
+  var STR = {
+    ar: {
+      nav_home: "الرئيسية", nav_works: "أعمالي", nav_people: "الأشخاص", nav_rankings: "الترتيب", nav_settings: "الإعدادات",
+      live_now: "بيكتبوا دلوقتي", live_none: "🟢 مفيش حد بيكتب دلوقتي", logout: "خروج",
+      choice_new: "بدء كتابة جديدة", choice_cont: "أكمّل اللي بدأته",
+      new_work_title: "كتابة جديدة", work_type: "نوع العمل", work_name: "اسم العمل",
+      cancel: "إلغاء", start_writing: "ابدأ الكتابة ✍️", latest_works: "آخر أعمالك", see_all: "الكل ←",
+      back_works: "← أعمالي", pause: "⏸️ إيقاف", resume: "▶️ استئناف", end_btn: "🏁 إنهاء",
+      pick_folder: "📂 اختر مجلد ملف الوورد وابدأ العدّ",
+      st_time: "الوقت", st_session: "الجلسة", st_doc: "النص", st_speed: "/د", st_total: "الإجمالي",
+      myworks_title: "📚 أعمالي", new_work_btn: "✍️ عمل جديد", people_title: "👥 الأشخاص",
+      rank_day: "اليوم", rank_month: "الشهر", rank_year: "السنة",
+      settings_lang: "اللغة", settings_dark: "الوضع الليلي", theme_on: "☀️ الوضع النهاري", theme_off: "🌙 الوضع الليلي",
+      auth_login_tab: "دخول", auth_signup_tab: "حساب جديد",
+      auth_first: "الاسم الأول", auth_last: "الاسم الثاني", auth_email: "البريد الإلكتروني",
+      auth_password: "كلمة المرور", auth_confirm: "تأكيد كلمة المرور",
+      auth_login_btn: "دخول", auth_signup_btn: "اعمل الحساب وادخل",
+      auth_forgot: "نسيت كلمة المرور؟", auth_reset_send: "ابعت رابط الاستعادة",
+      brand_tag: "اكتب في وورد، ونافس أصحابك — كلمة كلمة لحد القمة.",
+      brand_f1: "حساب خاص — كلماتك ووقتك متسجلين باسمك", brand_f2: "كتابة حقيقية داخل Microsoft Word",
+      brand_f3: "شوف مين بيكتب الآن، وفي أنهي عمل", brand_f4: "ترتيب يومي وشهري وسنوي بينكم",
+      footer_text: "✒️ رابطة الكتّاب",
+      home_today: "📝 كلماتي النهاردة", home_rank: "🏆 ترتيبي الشهر ده", home_all: "📚 أعمالي كلها",
+      empty_works: '<span class="e-icon">📭</span>لسه مفيش أعمال.<br>دوّس «بدء كتابة جديدة» وابدأ أول عمل ليك ✒️',
+      work_continue: "✍️ أكمّل كتابة", work_delete: "🗑️ حذف", work_last_edit: "آخر تعديل:", unit_words: "كلمة", work_time: "⏱️ وقت كتابة:",
+      people_now: "بيكتب دلوقتي في", people_idle: "⚪ مش بيكتب دلوقتي", people_works: "عمل", people_joined: "انضم", me_tag: "ده أنت",
+      unit_per_min: "كلمة/دقيقة", rank_empty: "لسه مفيش كتابة."
+    },
+    en: {
+      nav_home: "Home", nav_works: "My Works", nav_people: "People", nav_rankings: "Rankings", nav_settings: "Settings",
+      live_now: "writing now", live_none: "🟢 Nobody is writing right now", logout: "Log out",
+      choice_new: "Start a new writing", choice_cont: "Continue what I started",
+      new_work_title: "New writing", work_type: "Work type", work_name: "Work title",
+      cancel: "Cancel", start_writing: "Start writing ✍️", latest_works: "Your latest works", see_all: "All →",
+      back_works: "← My works", pause: "⏸️ Pause", resume: "▶️ Resume", end_btn: "🏁 End",
+      pick_folder: "📂 Choose the Word folder & start counting",
+      st_time: "Time", st_session: "Session", st_doc: "Text", st_speed: "/min", st_total: "Total",
+      myworks_title: "📚 My Works", new_work_btn: "✍️ New work", people_title: "👥 People",
+      rank_day: "Day", rank_month: "Month", rank_year: "Year",
+      settings_lang: "Language", settings_dark: "Dark mode", theme_on: "☀️ Light mode", theme_off: "🌙 Dark mode",
+      auth_login_tab: "Log in", auth_signup_tab: "Sign up",
+      auth_first: "First name", auth_last: "Last name", auth_email: "Email",
+      auth_password: "Password", auth_confirm: "Confirm password",
+      auth_login_btn: "Log in", auth_signup_btn: "Create account & enter",
+      auth_forgot: "Forgot your password?", auth_reset_send: "Send reset link",
+      brand_tag: "Write in Word, and compete with your friends — word by word to the top.",
+      brand_f1: "Your own account — your words and time under your name", brand_f2: "Real writing inside Microsoft Word",
+      brand_f3: "See who is writing now, and on what", brand_f4: "Daily, monthly and yearly rankings among you",
+      footer_text: "✒️ Writers League",
+      home_today: "📝 My words today", home_rank: "🏆 My rank this month", home_all: "📚 All my works",
+      empty_works: '<span class="e-icon">📭</span>No works yet.<br>Tap "Start a new writing" to begin ✒️',
+      work_continue: "✍️ Continue", work_delete: "🗑️ Delete", work_last_edit: "Last edit:", unit_words: "words", work_time: "⏱️ Writing time:",
+      people_now: "writing now in", people_idle: "⚪ Not writing now", people_works: "works", people_joined: "Joined", me_tag: "You",
+      unit_per_min: "words/min", rank_empty: "No writing yet."
+    }
+  };
+  function t(key) { return (STR[LANG] && STR[LANG][key]) || STR.ar[key] || key; }
+  var STATIC_I18N = [
+    ["label[for='authFirst']", "auth_first"], ["label[for='authLast']", "auth_last"],
+    ["label[for='authEmail']", "auth_email"], ["label[for='authPassword']", "auth_password"],
+    ["label[for='authPassword2']", "auth_confirm"], ["label[for='resetEmail']", "auth_email"],
+    ["#authTabLogin", "auth_login_tab"], ["#authTabSignup", "auth_signup_tab"],
+    ["#resetToggleBtn", "auth_forgot"], ["#resetBtn", "auth_reset_send"],
+    [".brand-tag", "brand_tag"],
+    [".brand-feats li:nth-child(1)", "brand_f1"], [".brand-feats li:nth-child(2)", "brand_f2"],
+    [".brand-feats li:nth-child(3)", "brand_f3"], [".brand-feats li:nth-child(4)", "brand_f4"],
+    [".main-nav button[data-page='home']", "nav_home"], [".main-nav button[data-page='myworks']", "nav_works"],
+    [".main-nav button[data-page='people']", "nav_people"], [".main-nav button[data-page='rankings']", "nav_rankings"],
+    [".main-nav button[data-page='settings']", "nav_settings"], ["#logoutBtn", "logout"],
+    ["#goNewBtn .choice-title", "choice_new"], ["#goWorksBtn .choice-title", "choice_cont"],
+    ["#newWorkCard h3", "new_work_title"], ["label[for='workType']", "work_type"], ["label[for='workTitle']", "work_name"],
+    ["#cancelNewBtn", "cancel"], ["#createWorkBtn", "start_writing"],
+    ["#seeAllWorksBtn", "see_all"], ["#page-home .section-row h3", "latest_works"],
+    ["#backFromEditorBtn", "back_works"], ["#endBtn", "end_btn"], ["#pickWordBtn", "pick_folder"],
+    ["#myWorksNewBtn", "new_work_btn"], ["#page-myworks .section-row h2", "myworks_title"],
+    ["#page-people h2", "people_title"], ["footer", "footer_text"]
+  ];
+  function applyI18n() {
+    document.querySelectorAll("[data-i18n]").forEach(function (el) { el.textContent = t(el.dataset.i18n); });
+    STATIC_I18N.forEach(function (pair) {
+      document.querySelectorAll(pair[0]).forEach(function (el) { el.textContent = t(pair[1]); });
+    });
+    document.documentElement.lang = LANG;
+    document.documentElement.dir = LANG === "en" ? "ltr" : "rtl";
+    document.querySelectorAll("#langSeg button").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.lang === LANG);
+    });
+    updateThemeBtn();
+    updatePauseBtn();
+  }
+  function setLang(l) {
+    LANG = (l === "en") ? "en" : "ar";
+    lsSet("wl.lang", LANG);
+    applyI18n();
+    setAuthMode(authMode);
+    renderAll();
+  }
+  function updateThemeBtn() {
+    var b = $("themeToggleBtn");
+    if (!b) return;
+    var dark = document.documentElement.getAttribute("data-theme") === "dark";
+    b.textContent = dark ? t("theme_on") : t("theme_off");
+  }
+  function applyTheme(th) {
+    document.documentElement.setAttribute("data-theme", th === "dark" ? "dark" : "light");
+    lsSet("wl.theme", th === "dark" ? "dark" : "light");
+    updateThemeBtn();
+  }
+
   var COLORS = ["#0e7c66", "#2563eb", "#b45309", "#7c3aed", "#db2777", "#0891b2", "#475569", "#c2410c"];
   var LS_USERS = "wl2.users.v1", LS_DATA = "wl2.data.v1", LS_SESSION = "wl2.session.v1";
   var IDLE_LIMIT_MS = 60000, PRESENCE_FRESH_MS = 45000;
@@ -66,7 +177,7 @@
   function fmtDate(ts) {
     var d = new Date(ts);
     if (isNaN(d)) return "";
-    try { return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "short", year: "numeric" }); }
+    try { return d.toLocaleDateString(LANG === "en" ? "en-US" : "ar-EG-u-nu-latn", { day: "numeric", month: "short", year: "numeric" }); }
     catch (e) { return dateKey(d); }
   }
   function colorFor(username) {
@@ -129,6 +240,7 @@
   var allUsers = [];         // {id, username, color}
   var allWorks = [];         // كل الأعمال {id, ownerId, ownerName, type, title, content, updatedAt, totalActiveSeconds}
   var allDaily = [];         // {uid, date, wordsAdded, activeSeconds}
+  var allDailyWorks = [];    // {uid, date, workId, wordsAdded, activeSeconds} لكل عمل على حدة (للحذف من الترتيب)
   var presenceByUid = {};    // uid -> {writingNow, workTitle, workType, updatedAt}
   /* نوع العمل يُكتَب حرًّا في فورم العمل الجديد */
   var authMode = "login";
@@ -145,7 +257,8 @@
   function lsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
   function localLoadData() {
     var d = lsGet(LS_DATA, null);
-    if (!d || !Array.isArray(d.works)) d = { works: [], daily: {}, presence: {} };
+    if (!d || !Array.isArray(d.works)) d = { works: [], daily: {}, dailyWorks: {}, presence: {} };
+    if (!d.dailyWorks) d.dailyWorks = {};
     return d;
   }
   function localSaveData(d) { lsSet(LS_DATA, d); }
@@ -160,6 +273,7 @@
     var d = localLoadData();
     allWorks = d.works;
     allDaily = Object.values(d.daily || {});
+    allDailyWorks = Object.values(d.dailyWorks || {});
     presenceByUid = d.presence || {};
   }
 
@@ -213,21 +327,36 @@
     }
     return work.content || "";
   }
-  function dbAddDaily(words, seconds) {
+  function dbAddDaily(words, seconds, workId) {
     if (!words && !seconds) return Promise.resolve();
     var date = dateKey();
     if (MODE === "firebase") {
       var inc = firebase.firestore.FieldValue.increment;
-      return fb.db.collection("daily").doc(currentUser.id + "_" + date).set({
+      var ops = [fb.db.collection("daily").doc(currentUser.id + "_" + date).set({
         uid: currentUser.id, date: date,
         wordsAdded: inc(words || 0), activeSeconds: inc(seconds || 0)
-      }, { merge: true }).catch(function () {});
+      }, { merge: true }).catch(function () {})];
+      if (workId) {
+        // سجل منفصل لكل عمل: هو اللي يسمح بمسح كلمات ووقت العمل من الترتيب عند حذفه
+        ops.push(fb.db.collection("dailyWorks").doc(currentUser.id + "_" + date + "_" + workId).set({
+          uid: currentUser.id, date: date, workId: workId,
+          wordsAdded: inc(words || 0), activeSeconds: inc(seconds || 0)
+        }, { merge: true }).catch(function () {}));
+      }
+      return Promise.all(ops).then(function () {});
     }
     var d = localLoadData();
     var k = currentUser.id + "|" + date;
     if (!d.daily[k]) d.daily[k] = { uid: currentUser.id, date: date, wordsAdded: 0, activeSeconds: 0 };
     d.daily[k].wordsAdded += words || 0;
     d.daily[k].activeSeconds += seconds || 0;
+    if (workId) {
+      if (!d.dailyWorks) d.dailyWorks = {};
+      var kw = currentUser.id + "|" + date + "|" + workId;
+      if (!d.dailyWorks[kw]) d.dailyWorks[kw] = { uid: currentUser.id, date: date, workId: workId, wordsAdded: 0, activeSeconds: 0 };
+      d.dailyWorks[kw].wordsAdded += words || 0;
+      d.dailyWorks[kw].activeSeconds += seconds || 0;
+    }
     localSaveData(d); refreshLocalCaches();
     return Promise.resolve();
   }
@@ -242,15 +371,42 @@
     if (w) { w.totalActiveSeconds = (w.totalActiveSeconds || 0) + seconds; localSaveData(d); refreshLocalCaches(); }
     return Promise.resolve();
   }
-  function dbDeleteWork(workId) {
+  async function dbDeleteWork(workId) {
+    // أولًا: مسح كلمات ووقت العمل من الترتيب (سجلات اليوميات المرتبطة بيه)
     if (MODE === "firebase") {
-      fb.db.collection("worksContent").doc(workId).delete().catch(function () {});
+      var recs = allDailyWorks.filter(function (r) { return r.workId === workId; });
+      try {
+        var q = await fb.db.collection("dailyWorks").where("workId", "==", workId).get();
+        recs = q.docs.map(function (doc) { var x = doc.data(); x._id = doc.id; return x; });
+      } catch (e) {}
+      var incF = firebase.firestore.FieldValue.increment;
+      for (var i = 0; i < recs.length; i++) {
+        var r = recs[i];
+        try {
+          await fb.db.collection("daily").doc(r.uid + "_" + r.date).set({
+            uid: r.uid, date: r.date,
+            wordsAdded: incF(-(r.wordsAdded || 0)), activeSeconds: incF(-(r.activeSeconds || 0))
+          }, { merge: true });
+        } catch (e) {}
+        try { await fb.db.collection("dailyWorks").doc(r._id || (r.uid + "_" + r.date + "_" + workId)).delete(); } catch (e) {}
+      }
+      await fb.db.collection("worksContent").doc(workId).delete().catch(function () {});
       return fb.db.collection("works").doc(workId).delete();
     }
     var d = localLoadData();
+    if (!d.dailyWorks) d.dailyWorks = {};
+    Object.keys(d.dailyWorks).forEach(function (k) {
+      var r = d.dailyWorks[k];
+      if (r.workId !== workId) return;
+      var kd = r.uid + "|" + r.date;
+      if (d.daily[kd]) {
+        d.daily[kd].wordsAdded = Math.max(0, (d.daily[kd].wordsAdded || 0) - (r.wordsAdded || 0));
+        d.daily[kd].activeSeconds = Math.max(0, (d.daily[kd].activeSeconds || 0) - (r.activeSeconds || 0));
+      }
+      delete d.dailyWorks[k];
+    });
     d.works = d.works.filter(function (x) { return x.id !== workId; });
     localSaveData(d); refreshLocalCaches(); renderAll();
-    return Promise.resolve();
   }
   function dbSetPresence(patch) {
     var payload = Object.assign({
@@ -290,6 +446,10 @@
     }, function () {}));
     unsubscribes.push(fb.db.collection("daily").onSnapshot(function (snap) {
       allDaily = snap.docs.map(function (doc) { return doc.data(); });
+      renderAll();
+    }, function () {}));
+    unsubscribes.push(fb.db.collection("dailyWorks").onSnapshot(function (snap) {
+      allDailyWorks = snap.docs.map(function (doc) { return doc.data(); });
       renderAll();
     }, function () {}));
     unsubscribes.push(fb.db.collection("presence").onSnapshot(function (snap) {
@@ -341,7 +501,7 @@
     $("authLastWrap").hidden = m !== "signup";
     $("resetToggleBtn").hidden = m !== "login";
     if (m === "login") $("resetBox").hidden = true;
-    $("authSubmitBtn").textContent = m === "signup" ? "اعمل الحساب وادخل" : "دخول";
+    $("authSubmitBtn").textContent = m === "signup" ? t("auth_signup_btn") : t("auth_login_btn");
     hideAuthError();
   }
   function showAuthError(msg) {
@@ -447,7 +607,7 @@
       showAuthError(MODE === "firebase" ? fbErrorMessage(err) : (err.message || fbErrorMessage(err)));
     } finally {
       btn.disabled = false;
-      btn.textContent = isSignup ? "اعمل الحساب وادخل" : "دخول";
+      btn.textContent = isSignup ? t("auth_signup_btn") : t("auth_login_btn");
     }
   });
 
@@ -528,7 +688,7 @@
 
   /* ---------------- التنقل بين الصفحات ---------------- */
   function showPage(name) {
-    ["home", "myworks", "people", "rankings", "editor"].forEach(function (p) {
+    ["home", "myworks", "people", "rankings", "editor", "settings"].forEach(function (p) {
       $("page-" + p).classList.toggle("active", p === name);
     });
     document.querySelectorAll("#mainNav button").forEach(function (b) {
@@ -567,37 +727,34 @@
       .slice().sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
   }
   function workCard(w, compact) {
-    var t = typeInfo(w.type);
+    var tInfo = typeInfo(w.type);
     var wordsNow = (w.wordsNow != null ? w.wordsNow : countWords(w.content));
     var card = document.createElement("article");
     card.className = "work-card";
     card.innerHTML =
-      '<span class="badge">' + t.icon + " " + esc(t.name) + "</span>" +
+      '<span class="badge">' + tInfo.icon + " " + esc(tInfo.name) + "</span>" +
       "<h3>" + esc(w.title) + "</h3>" +
-      '<div class="work-meta">آخر تعديل: ' + fmtDate(w.updatedAt) + "</div>" +
-      '<div class="work-nums"><span>📄 <strong>' + fmtNum(wordsNow) + " كلمة</strong></span>" +
-      "<span>⏱️ وقت كتابة: <strong>" + fmtDuration(w.totalActiveSeconds || 0) + "</strong></span></div>" +
+      '<div class="work-meta">' + t("work_last_edit") + " " + fmtDate(w.updatedAt) + "</div>" +
+      '<div class="work-nums"><span>📄 <strong>' + fmtNum(wordsNow) + "</strong> " + t("unit_words") + "</span>" +
+      "<span>" + t("work_time") + " <strong>" + fmtDuration(w.totalActiveSeconds || 0) + "</strong></span></div>" +
       '<div class="work-actions"></div>';
     var actions = card.querySelector(".work-actions");
     var cont = document.createElement("button");
-    cont.type = "button"; cont.className = "btn primary"; cont.textContent = "✍️ أكمّل كتابة";
+    cont.type = "button"; cont.className = "btn primary"; cont.textContent = t("work_continue");
     cont.addEventListener("click", function () { openWork(w.id); });
     actions.appendChild(cont);
     if (!compact) {
-      var dl = document.createElement("button");
-      dl.type = "button"; dl.className = "btn"; dl.textContent = "⬇️ النص";
-      dl.addEventListener("click", function () { downloadText(w); });
       var del = document.createElement("button");
-      del.type = "button"; del.className = "btn danger"; del.textContent = "🗑️ حذف";
+      del.type = "button"; del.className = "btn danger"; del.textContent = t("work_delete");
       del.addEventListener("click", function () { deleteWork(w.id); });
-      actions.append(dl, del);
+      actions.appendChild(del);
     }
     return card;
   }
   function emptyWorksState() {
     var d = document.createElement("div");
     d.className = "empty-state";
-    d.innerHTML = '<span class="e-icon">📭</span>لسه مفيش أعمال.<br>دوّس «بدء كتابة جديدة» وابدأ أول عمل ليك ✒️';
+    d.innerHTML = t("empty_works");
     return d;
   }
   function renderHome() {
@@ -606,7 +763,13 @@
     var live = liveNowUsers();
     var strip = $("liveStrip");
     if (!live.length) {
-      strip.textContent = "🟢 مفيش حد بيكتب دلوقتي";
+      strip.textContent = t("live_none");
+    } else if (LANG === "en") {
+      strip.innerHTML = "🟢 <strong>" + live.length + "</strong> writing now: " +
+        live.map(function (u) {
+          var p = presenceByUid[u.id] || {};
+          return "<strong>" + esc(displayNameOf(u)) + "</strong> in «" + esc(p.workTitle || "a work") + "»";
+        }).join(" • ");
     } else {
       strip.innerHTML = "🟢 <strong>" + live.length + "</strong> بيكتبوا دلوقتي: " +
         live.map(function (u) {
@@ -620,9 +783,9 @@
     var monthRows = aggregate("month");
     var myRank = monthRows.findIndex(function (r) { return r.user && r.user.id === currentUser.id; });
     $("homeStats").innerHTML =
-      '<div class="stat-card"><div class="s-label">📝 كلماتي النهاردة</div><div class="s-value">' + fmtNum(mine.wordsAdded) + '</div><div class="s-sub">ووقت كتابة ' + fmtDuration(mine.activeSeconds) + "</div></div>" +
-      '<div class="stat-card"><div class="s-label">🏆 ترتيبي الشهر ده</div><div class="s-value">' + (myRank >= 0 && (mine.wordsAdded > 0 || monthRows[0].words > 0) ? "#" + (myRank + 1) : "—") + '</div><div class="s-sub">من ' + allUsers.length + " كاتب</div></div>" +
-      '<div class="stat-card"><div class="s-label">📚 أعمالي كلها</div><div class="s-value">' + myWorks().length + '</div><div class="s-sub">عمل كتبته لحد دلوقتي</div></div>';
+      '<div class="stat-card"><div class="s-label">' + t("home_today") + '</div><div class="s-value">' + fmtNum(mine.wordsAdded) + '</div><div class="s-sub">' + (LANG === "en" ? "and " + fmtDuration(mine.activeSeconds) + " writing time" : "ووقت كتابة " + fmtDuration(mine.activeSeconds)) + "</div></div>" +
+      '<div class="stat-card"><div class="s-label">' + t("home_rank") + '</div><div class="s-value">' + (myRank >= 0 && (mine.wordsAdded > 0 || monthRows[0].words > 0) ? "#" + (myRank + 1) : "—") + '</div><div class="s-sub">' + (LANG === "en" ? "of " + allUsers.length + " writers" : "من " + allUsers.length + " كاتب") + "</div></div>" +
+      '<div class="stat-card"><div class="s-label">' + t("home_all") + '</div><div class="s-value">' + myWorks().length + '</div><div class="s-sub">' + (LANG === "en" ? "works written so far" : "عمل كتبته لحد دلوقتي") + "</div></div>";
 
     var latest = $("latestWorks");
     latest.innerHTML = "";
@@ -693,18 +856,7 @@
       esc(lastSummary.title) + "» في <strong>" + fmtDuration(lastSummary.seconds) +
       "</strong> — سرعتك " + fmtNum(speedPerMin(lastSummary.words, lastSummary.seconds)) + " كلمة/دقيقة. 🏆";
   }
-  async function downloadText(w) {
-    var content = await dbLoadWorkContent(w);
-    var t = typeInfo(w.type);
-    var header = t.name + ": " + w.title + "\nالكاتب: " + (w.ownerName || "") +
-      " • " + fmtNum(countWords(content)) + " كلمة\n" + "=".repeat(40) + "\n\n";
-    var blob = new Blob([header + content], { type: "text/plain;charset=utf-8" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url; a.download = sanitizeFileName(w.title) + ".txt";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  }
+  /* زرار تنزيل النص اتشال من البطاقات حسب الطلب */
   async function deleteWork(workId) {
     var w = allWorks.find(function (x) { return x.id === workId; });
     if (!w) return;
@@ -738,8 +890,8 @@
     updateStatsUI();
   }
   function fillEditorHead(work) {
-    var t = typeInfo(work.type);
-    $("edType").textContent = t.icon + " " + t.name;
+    var tInfo = typeInfo(work.type);
+    $("edType").textContent = tInfo.icon + " " + tInfo.name;
     $("edTitle").textContent = work.title;
     $("edMeta").textContent = "منذ " + fmtDate(work.createdAt);
   }
@@ -794,7 +946,7 @@
       .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
   }
   function docxParagraphs(work) {
-    var t = typeInfo(work.type);
+    var tInfo = typeInfo(work.type);
     function para(text, bold, size, color) {
       var rPr = "<w:rPr>" + (bold ? "<w:b/>" : "") + '<w:sz w:val="' + size + '"/>' +
         (color ? '<w:color w:val="' + color + '"/>' : "") + "</w:rPr>";
@@ -802,7 +954,7 @@
     }
     var out = "";
     out += para(work.title, true, 36, "16202B");
-    out += para(t.name + " — رابطة الكتّاب", false, 20, "68727F");
+    out += para(tInfo.name + " — رابطة الكتّاب", false, 20, "68727F");
     out += para("", false, 24, null);
     String(work.content || "").split("\n").forEach(function (line) {
       out += para(line || " ", false, 24, null);
@@ -1055,9 +1207,9 @@
 
   function updatePauseBtn() {
     var b = $("pauseBtn");
-    if (!session) { b.textContent = "⏸️ إيقاف"; b.disabled = true; return; }
+    if (!session) { b.textContent = t("pause"); b.disabled = true; return; }
     b.disabled = false;
-    b.textContent = session.running ? "⏸️ إيقاف" : "▶️ استئناف";
+    b.textContent = session.running ? t("pause") : t("resume");
   }
   function setSaveStatus(msg) { $("saveStatus").textContent = msg; }
   function markActivity() { if (session) session.lastActivityAt = Date.now(); }
@@ -1067,9 +1219,9 @@
     if (!session) return;
     var w = session.pendingWords, s = session.pendingSeconds;
     session.pendingWords = 0; session.pendingSeconds = 0;
-    if (w) await dbAddDaily(w, 0);
+    if (w) await dbAddDaily(w, 0, session.workId);
     if (s) {
-      await dbAddDaily(0, s);
+      await dbAddDaily(0, s, session.workId);
       await dbAddWorkSeconds(session.workId, s);
     }
   }
@@ -1263,6 +1415,12 @@
       var date = dateKey(), k = currentUser.id + "|" + date;
       if (!d.daily[k]) d.daily[k] = { uid: currentUser.id, date: date, wordsAdded: 0, activeSeconds: 0 };
       d.daily[k].wordsAdded += w; d.daily[k].activeSeconds += s;
+      if (session.workId && (w || s)) {
+        if (!d.dailyWorks) d.dailyWorks = {};
+        var kw2 = currentUser.id + "|" + date + "|" + session.workId;
+        if (!d.dailyWorks[kw2]) d.dailyWorks[kw2] = { uid: currentUser.id, date: date, workId: session.workId, wordsAdded: 0, activeSeconds: 0 };
+        d.dailyWorks[kw2].wordsAdded += w; d.dailyWorks[kw2].activeSeconds += s;
+      }
       var wk = d.works.find(function (x) { return x.id === session.workId; });
       if (wk) { wk.content = session.mode === "word" ? (session.lastText != null ? session.lastText : wk.content) : $("editor").value; wk.totalActiveSeconds = (wk.totalActiveSeconds || 0) + s; }
       localSaveData(d);
@@ -1283,8 +1441,10 @@
     var live = liveNowUsers();
     $("liveCount").textContent = live.length;
     $("peopleLiveSummary").textContent = live.length
-      ? "🟢 بيكتب دلوقتي: " + live.length + " — " + live.map(function (u) { return displayNameOf(u); }).join("، ")
-      : "🟢 مفيش حد بيكتب دلوقتي.";
+      ? (LANG === "en"
+          ? "🟢 Writing now: " + live.length + " — " + live.map(function (u) { return displayNameOf(u); }).join(", ")
+          : "🟢 بيكتب دلوقتي: " + live.length + " — " + live.map(function (u) { return displayNameOf(u); }).join("، "))
+      : t("live_none");
     var wrap = $("peopleList");
     wrap.innerHTML = "";
     if (!allUsers.length) {
@@ -1300,30 +1460,47 @@
       var worksCount = allWorks.filter(function (w) { return w.ownerId === u.id; }).length;
       var writing = isWritingNow(u);
       var p = presenceByUid[u.id] || {};
-      var t = typeInfo(p.workType);
+      var tInfo = typeInfo(p.workType);
       var row = document.createElement("div");
       row.className = "person-row" + (writing ? " writing-now" : "");
       var statusHtml = writing
-        ? '<span class="now">🟢 بيكتب دلوقتي في «' + esc(p.workTitle || "—") + "» (" + esc(t.name) + ")</span>"
-        : '<span class="idle">⚪ مش بيكتب دلوقتي</span>';
+        ? '<span class="now">🟢 ' + t("people_now") + ' «' + esc(p.workTitle || "—") + "» (" + esc(tInfo.name) + ")</span>"
+        : '<span class="idle">' + t("people_idle") + "</span>";
       row.innerHTML =
         '<span class="avatar" style="background:' + esc(u.color || colorFor(displayNameOf(u))) + '">' + esc(initialOf(displayNameOf(u))) + "</span>" +
         '<div class="person-main"><div class="person-name">' + esc(displayNameOf(u)) +
-        (u.id === currentUser.id ? ' <span class="me-tag">ده أنت</span>' : "") + "</div>" +
+        (u.id === currentUser.id ? ' <span class="me-tag">' + t("me_tag") + "</span>" : "") + "</div>" +
         '<div class="person-status">' + statusHtml + "</div></div>" +
-        '<div class="person-meta">📚 عمل <strong>' + worksCount + "</strong> عمل<br>انضم " + fmtDate(u.createdAt || Date.now()) + "</div>";
+        '<div class="person-meta">📚 <strong>' + worksCount + "</strong> " + t("people_works") + "<br>" + t("people_joined") + " " + fmtDate(u.createdAt || Date.now()) + "</div>";
       wrap.appendChild(row);
     });
   }
 
   /* ---------------- الترتيب ---------------- */
   /* الترتيب: أقسام للفترة الحالية والتي قبلها (يوم/شهر/سنة) */
+  function effectiveDailyRecords() {
+    // لكل يوم: لو فيه سجلات مرتبطة بأعمال (من بعد إضافة التتبع) هي المرجع — ودي اللي بتتمسح مع حذف العمل.
+    // غير كده بنستخدم الإجمالي القديم (daily).
+    var map = new Map();
+    allDaily.forEach(function (d) {
+      map.set(d.uid + "|" + d.date, { uid: d.uid, date: d.date, wordsAdded: d.wordsAdded || 0, activeSeconds: d.activeSeconds || 0 });
+    });
+    var byWork = {};
+    allDailyWorks.forEach(function (r) {
+      var k = r.uid + "|" + r.date;
+      if (!byWork[k]) byWork[k] = { uid: r.uid, date: r.date, wordsAdded: 0, activeSeconds: 0 };
+      byWork[k].wordsAdded += r.wordsAdded || 0;
+      byWork[k].activeSeconds += r.activeSeconds || 0;
+    });
+    Object.keys(byWork).forEach(function (k) { map.set(k, byWork[k]); });
+    return Array.from(map.values());
+  }
   function aggregateFor(predicate) {
     var map = new Map();
     allUsers.forEach(function (u) {
       map.set(u.id, { user: u, words: 0, seconds: 0 });
     });
-    allDaily.forEach(function (d) {
+    effectiveDailyRecords().forEach(function (d) {
       if (!predicate(d.date)) return;
       var row = map.get(d.uid);
       if (!row) {
@@ -1346,7 +1523,7 @@
   }
   function rankRowsHtml(rows) {
     var hasData = rows.some(function (r) { return r.words > 0 || r.seconds > 0; });
-    if (!hasData) return '<p class="hint small" style="margin:.2rem 0 .3rem">لسه مفيش كتابة.</p>';
+    if (!hasData) return '<p class="hint small" style="margin:.2rem 0 .3rem">' + t("rank_empty") + "</p>";
     var medals = ["🥇", "🥈", "🥉"];
     var maxWords = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.words; })));
     return rows.map(function (r, i) {
@@ -1357,31 +1534,40 @@
         '<div><div class="rank-name">' + esc(displayNameOf(r.user)) +
         (r.user.id === currentUser.id ? ' <span class="me-tag">ده أنت</span>' : "") + "</div>" +
         '<div class="rank-bar"><div style="width:' + pct + '%"></div></div></div>' +
-        '<div class="rank-nums"><strong>' + fmtNum(r.words) + '</strong> كلمة<span class="r-sub">⏱️ ' +
-        fmtDuration(r.seconds) + " • " + fmtNum(speedPerMin(r.words, r.seconds)) + " كلمة/دقيقة</span></div></div>";
+        '<div class="rank-nums"><strong>' + fmtNum(r.words) + "</strong> " + t("unit_words") + '<span class="r-sub">⏱️ ' +
+        fmtDuration(r.seconds) + " • " + fmtNum(speedPerMin(r.words, r.seconds)) + " " + t("unit_per_min") + "</span></div></div>";
     }).join("");
+  }
+  function populateRankYears() {
+    var sel = $("rankYearPicker");
+    if (!sel) return;
+    var prev = sel.value;
+    var years = new Set([new Date().getFullYear()]);
+    allDaily.forEach(function (d) { var y = Number(String(d.date).slice(0, 4)); if (y) years.add(y); });
+    allDailyWorks.forEach(function (d) { var y = Number(String(d.date).slice(0, 4)); if (y) years.add(y); });
+    var sorted = Array.from(years).sort(function (a, b) { return b - a; });
+    sel.innerHTML = sorted.map(function (y) { return '<option value="' + y + '">' + y + "</option>"; }).join("");
+    sel.value = sorted.map(String).indexOf(prev) >= 0 ? prev : String(new Date().getFullYear());
+  }
+  function initRankPickers() {
+    var nd = $("rankDayPicker"), nm = $("rankMonthPicker");
+    if (nd) { nd.value = dateKey(); nd.max = dateKey(); }
+    if (nm) nm.value = dateKey().slice(0, 7);
+    populateRankYears();
+    ["rankDayPicker", "rankMonthPicker", "rankYearPicker"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener("change", renderRankings);
+    });
   }
   function renderRankings() {
     if (!currentUser) return;
-    var now = new Date();
-    var today = dateKey(now);
-    var yest = new Date(now); yest.setDate(now.getDate() - 1);
-    var prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    function monthName(d) {
-      try { return d.toLocaleDateString("ar-EG-u-nu-latn", { month: "long", year: "numeric" }); }
-      catch (e) { return dateKey(d).slice(0, 7); }
-    }
-    var sections = [
-      { title: "🏆 النهارده", rows: aggregate("today") },
-      { title: "أمس — " + fmtDate(yest), rows: aggregateFor(function (d) { return d === dateKey(yest); }) },
-      { title: "🏆 الشهر ده — " + monthName(now), rows: aggregate("month") },
-      { title: "الشهر اللي فات — " + monthName(prevMonth), rows: aggregateFor(function (d) { return String(d).slice(0, 7) === dateKey(prevMonth).slice(0, 7); }) },
-      { title: "🥇 السنة دي — " + now.getFullYear(), rows: aggregate("year") },
-      { title: "السنة اللي فاتت — " + (now.getFullYear() - 1), rows: aggregateFor(function (d) { return String(d).slice(0, 4) === String(now.getFullYear() - 1); }) }
-    ];
-    $("rankList").innerHTML = sections.map(function (sec) {
-      return '<div class="rank-section"><h3>' + esc(sec.title) + "</h3>" + rankRowsHtml(sec.rows) + "</div>";
-    }).join("");
+    populateRankYears();
+    var dayVal = ($("rankDayPicker") && $("rankDayPicker").value) || dateKey();
+    var monthVal = ($("rankMonthPicker") && $("rankMonthPicker").value) || dateKey().slice(0, 7);
+    var yearVal = ($("rankYearPicker") && $("rankYearPicker").value) || String(new Date().getFullYear());
+    $("rankDayList").innerHTML = rankRowsHtml(aggregateFor(function (d) { return d === dayVal; }));
+    $("rankMonthList").innerHTML = rankRowsHtml(aggregateFor(function (d) { return String(d).slice(0, 7) === monthVal; }));
+    $("rankYearList").innerHTML = rankRowsHtml(aggregateFor(function (d) { return String(d).slice(0, 4) === yearVal; }));
   }
 
   /* ---------------- رسم عام ---------------- */
@@ -1396,11 +1582,26 @@
     if (active === "page-myworks") { renderMyWorks(); renderLastSummary(); }
     else if (active === "page-people") { renderPeople(); }
     else if (active === "page-rankings") { renderRankings(); }
+    else if (active === "page-settings") { /* محتوى ثابت */ }
     else { renderHome(); }
   }
 
+  /* ---------------- الإعدادات: اللغة والثيم ---------------- */
+  if ($("langSeg")) $("langSeg").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-lang]");
+    if (b) setLang(b.dataset.lang);
+  });
+  if ($("themeToggleBtn")) $("themeToggleBtn").addEventListener("click", function () {
+    var dark = document.documentElement.getAttribute("data-theme") === "dark";
+    applyTheme(dark ? "light" : "dark");
+  });
+
   /* ---------------- بداية ---------------- */
   async function init() {
+    try { LANG = lsGet("wl.lang", "ar") === "en" ? "en" : "ar"; } catch (e) {}
+    applyTheme(lsGet("wl.theme", "light") === "dark" ? "dark" : "light");
+    applyI18n();
+    initRankPickers();
     setAuthMode("login");
     if (MODE === "firebase") {
       try {
