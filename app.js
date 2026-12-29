@@ -19,6 +19,11 @@
   ];
   var typeByKey = {};
   TYPES.forEach(function (t) { typeByKey[t.key] = t; });
+  // نوع العمل نص حر يكتبه الكاتب بنفسه؛ والمفاتيح القديمة تُعرض بأسمائها المعروفة
+  function typeInfo(typeVal) {
+    if (typeByKey[typeVal]) return typeByKey[typeVal];
+    return { key: "custom", icon: "📝", name: String(typeVal || "عمل") };
+  }
 
   var COLORS = ["#0e7c66", "#2563eb", "#b45309", "#7c3aed", "#db2777", "#0891b2", "#475569", "#c2410c"];
   var LS_USERS = "wl2.users.v1", LS_DATA = "wl2.data.v1", LS_SESSION = "wl2.session.v1";
@@ -125,9 +130,9 @@
   var allWorks = [];         // كل الأعمال {id, ownerId, ownerName, type, title, content, updatedAt, totalActiveSeconds}
   var allDaily = [];         // {uid, date, wordsAdded, activeSeconds}
   var presenceByUid = {};    // uid -> {writingNow, workTitle, workType, updatedAt}
-  var selectedTypeKey = "novel";
+  /* نوع العمل يُكتَب حرًّا في فورم العمل الجديد */
   var authMode = "login";
-  var rankRange = "month";
+  /* الترتيب يعرض الفترات الحالية والسابقة معًا (أقسام) */
   var session = null;        // جلسة الكتابة الحالية (mode: "word" | "site")
   var currentWork = null;    // العمل المفتوح في صفحة الكتابة حاليًا
   var lastSummary = null;
@@ -562,7 +567,7 @@
       .slice().sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
   }
   function workCard(w, compact) {
-    var t = typeByKey[w.type] || typeByKey.other;
+    var t = typeInfo(w.type);
     var wordsNow = (w.wordsNow != null ? w.wordsNow : countWords(w.content));
     var card = document.createElement("article");
     card.className = "work-card";
@@ -643,43 +648,28 @@
   $("cancelNewBtn").addEventListener("click", function () { $("newWorkCard").hidden = true; });
   $("myWorksNewBtn").addEventListener("click", function () { showPage("home"); openNewWorkForm(); });
 
-  function renderTypeChips() {
-    var wrap = $("typeChips");
-    wrap.innerHTML = "";
-    TYPES.forEach(function (t) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "type-chip" + (t.key === selectedTypeKey ? " selected" : "");
-      b.innerHTML = '<span class="t-ico">' + t.icon + "</span>" + esc(t.name);
-      b.addEventListener("click", function () {
-        selectedTypeKey = t.key;
-        renderTypeChips();
-        $("workTitle").placeholder = "اكتب اسم الـ" + t.name + " هنا...";
-        hideNewWorkError();
-      });
-      wrap.appendChild(b);
-    });
-  }
+  /* نوع العمل خانة نص حرة — الكاتب هو اللي بيكتبه */
 
   $("createWorkBtn").addEventListener("click", async function () {
     hideNewWorkError();
+    var workType = $("workType").value.trim();
     var title = $("workTitle").value.trim();
-    if (!title) return showNewWorkError("اكتب اسم العمل الأول ✍️");
+    if (!workType) return showNewWorkError("اكتب نوع العمل الأول ✍️");
+    if (!title) return showNewWorkError("اكتب اسم العمل ✍️");
     var btn = $("createWorkBtn");
     btn.disabled = true; btn.textContent = "لحظة...";
     try {
       var id = await dbCreateWork({
         ownerId: currentUser.id, ownerName: currentUser.name,
-        type: selectedTypeKey, title: title, content: "",
+        type: workType, title: title, content: "",
         createdAt: Date.now(), updatedAt: Date.now(), totalActiveSeconds: 0
       });
       $("workTitle").value = "";
+      $("workType").value = "";
       $("newWorkCard").hidden = true;
-      if (MODE === "firebase") {
-        // السحابة هتحدّث القايمة لوحدها بالاشتراك المباشر
-      }
-      openWork(id);
-      toast("بدأنا! ✒️ «" + title + "» — اكتب براحتك، العدّادات شغالة.");
+      await openWork(id);
+      try { await downloadWordFile(); } catch (e) {}
+      toast("بدأنا! ✒️ «" + title + "»");
     } catch (e) {
       showNewWorkError("حصلت مشكلة في إنشاء العمل. جرّب تاني.");
     } finally {
@@ -705,7 +695,7 @@
   }
   async function downloadText(w) {
     var content = await dbLoadWorkContent(w);
-    var t = typeByKey[w.type] || typeByKey.other;
+    var t = typeInfo(w.type);
     var header = t.name + ": " + w.title + "\nالكاتب: " + (w.ownerName || "") +
       " • " + fmtNum(countWords(content)) + " كلمة\n" + "=".repeat(40) + "\n\n";
     var blob = new Blob([header + content], { type: "text/plain;charset=utf-8" });
@@ -739,19 +729,16 @@
     $("editor").value = loadedContent || "";
     setWordStatus("لسه مخترتش ملف وورد.");
     if (!("showDirectoryPicker" in window) && !("showOpenFilePicker" in window)) {
-      $("wordBrowserNote").textContent = "⚠️ وضع الوورد محتاج Chrome أو Edge على الكمبيوتر — أو اكتب هنا في الموقع تحت.";
       $("pickWordBtn").disabled = true;
-      $("pickFileDirectBtn").hidden = true;
     } else {
       $("pickWordBtn").disabled = false;
-      $("pickFileDirectBtn").hidden = false;
     }
     updatePauseBtn();
     showPage("editor");
     updateStatsUI();
   }
   function fillEditorHead(work) {
-    var t = typeByKey[work.type] || typeByKey.other;
+    var t = typeInfo(work.type);
     $("edType").textContent = t.icon + " " + t.name;
     $("edTitle").textContent = work.title;
     $("edMeta").textContent = "منذ " + fmtDate(work.createdAt);
@@ -807,7 +794,7 @@
       .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
   }
   function docxParagraphs(work) {
-    var t = typeByKey[work.type] || typeByKey.other;
+    var t = typeInfo(work.type);
     function para(text, bold, size, color) {
       var rPr = "<w:rPr>" + (bold ? "<w:b/>" : "") + '<w:sz w:val="' + size + '"/>' +
         (color ? '<w:color w:val="' + color + '"/>' : "") + "</w:rPr>";
@@ -859,7 +846,7 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
   }
-  if ($("downloadWordBtn")) $("downloadWordBtn").addEventListener("click", async function () {
+  async function downloadWordFile() {
     if (!currentWork) return;
     var fresh = allWorks.find(function (x) { return x.id === currentWork.id; }) || currentWork;
     var loadedForDocx = await dbLoadWorkContent(fresh);
@@ -875,7 +862,7 @@
       triggerDownload(new Blob([txt], { type: "text/plain;charset=utf-8" }), sanitizeFileName(fresh.title) + ".txt");
       toast("اتنزّل نسخة نصية — افتحها في وورد واكتب فيها");
     }
-  });
+  }
   function decodeXmlEntities(s) {
     return String(s)
       .replace(/&#x([0-9a-fA-F]+);/g, function (_, h) { return String.fromCodePoint(parseInt(h, 16)); })
@@ -1068,9 +1055,9 @@
 
   function updatePauseBtn() {
     var b = $("pauseBtn");
-    if (!session) { b.textContent = "⏸️ إيقاف مؤقت"; b.disabled = true; return; }
+    if (!session) { b.textContent = "⏸️ إيقاف"; b.disabled = true; return; }
     b.disabled = false;
-    b.textContent = session.running ? "⏸️ إيقاف مؤقت" : "▶️ استئناف حساب الوقت";
+    b.textContent = session.running ? "⏸️ إيقاف" : "▶️ استئناف";
   }
   function setSaveStatus(msg) { $("saveStatus").textContent = msg; }
   function markActivity() { if (session) session.lastActivityAt = Date.now(); }
@@ -1197,7 +1184,7 @@
     var el = $("timerStatus");
     if (!session) {
       el.className = "timer-status idle";
-      el.textContent = currentWork ? "⏸️ اختر ملف الوورد فوق عشان العدّ يبدأ — أو اكتب هنا على الموقع من الزر اللي تحت." : "";
+      el.textContent = currentWork ? "⏸️ اختر مجلد ملف الوورد فوق عشان العدّ يبدأ." : "";
       return;
     }
     if (!session.running) {
@@ -1313,7 +1300,7 @@
       var worksCount = allWorks.filter(function (w) { return w.ownerId === u.id; }).length;
       var writing = isWritingNow(u);
       var p = presenceByUid[u.id] || {};
-      var t = typeByKey[p.workType] || typeByKey.other;
+      var t = typeInfo(p.workType);
       var row = document.createElement("div");
       row.className = "person-row" + (writing ? " writing-now" : "");
       var statusHtml = writing
@@ -1330,25 +1317,14 @@
   }
 
   /* ---------------- الترتيب ---------------- */
-  function periodFilter(range, date) {
-    var today = dateKey();
-    if (range === "today") return date === today;
-    if (range === "month") return String(date).slice(0, 7) === today.slice(0, 7);
-    return String(date).slice(0, 4) === today.slice(0, 4);
-  }
-  function periodLabel(range) {
-    var today = dateKey();
-    if (range === "today") return fmtDate(Date.now());
-    if (range === "month") return "الشهر ده";
-    return "السنة دي 🥇";
-  }
-  function aggregate(range) {
+  /* الترتيب: أقسام للفترة الحالية والتي قبلها (يوم/شهر/سنة) */
+  function aggregateFor(predicate) {
     var map = new Map();
     allUsers.forEach(function (u) {
       map.set(u.id, { user: u, words: 0, seconds: 0 });
     });
     allDaily.forEach(function (d) {
-      if (!periodFilter(range, d.date)) return;
+      if (!predicate(d.date)) return;
       var row = map.get(d.uid);
       if (!row) {
         row = { user: { id: d.uid, name: "مستخدم", color: colorFor(d.uid) }, words: 0, seconds: 0 };
@@ -1362,42 +1338,50 @@
         String(displayNameOf(a.user)).localeCompare(String(displayNameOf(b.user)), "ar");
     });
   }
-  $("rankTabs").addEventListener("click", function (e) {
-    var btn = e.target.closest("button[data-range]");
-    if (!btn) return;
-    rankRange = btn.dataset.range;
-    document.querySelectorAll("#rankTabs button").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.range === rankRange);
-    });
-    renderRankings();
-  });
-  function renderRankings() {
-    if (!currentUser) return;
-    $("rankPeriodLabel").textContent = periodLabel(rankRange);
-    var rows = aggregate(rankRange);
-    var wrap = $("rankList");
-    wrap.innerHTML = "";
+  function aggregate(range) {
+    var today = dateKey();
+    if (range === "today") return aggregateFor(function (d) { return d === today; });
+    if (range === "year") return aggregateFor(function (d) { return String(d).slice(0, 4) === today.slice(0, 4); });
+    return aggregateFor(function (d) { return String(d).slice(0, 7) === today.slice(0, 7); });
+  }
+  function rankRowsHtml(rows) {
     var hasData = rows.some(function (r) { return r.words > 0 || r.seconds > 0; });
-    if (!hasData) {
-      wrap.innerHTML = '<div class="empty-state"><span class="e-icon">📭</span>لسه مفيش كتابة في الفترة دي.<br>اكتب أول جلسة وخلي اسمك يظهر في الترتيب 🏆</div>';
-      return;
-    }
+    if (!hasData) return '<p class="hint small" style="margin:.2rem 0 .3rem">لسه مفيش كتابة.</p>';
     var medals = ["🥇", "🥈", "🥉"];
     var maxWords = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.words; })));
-    rows.forEach(function (r, i) {
-      var row = document.createElement("div");
-      row.className = "rank-row" + (i === 0 ? " top1" : "");
+    return rows.map(function (r, i) {
       var pct = r.words > 0 ? Math.max(3, Math.round(r.words / maxWords * 100)) : 0;
-      row.innerHTML =
+      return '<div class="rank-row' + (i === 0 ? " top1" : "") + '">' +
         '<div class="rank-pos">' + (i < 3 ? medals[i] : "#" + (i + 1)) + "</div>" +
         '<span class="avatar" style="width:44px;height:44px;background:' + esc(r.user.color || colorFor(displayNameOf(r.user))) + '">' + esc(initialOf(displayNameOf(r.user))) + "</span>" +
         '<div><div class="rank-name">' + esc(displayNameOf(r.user)) +
         (r.user.id === currentUser.id ? ' <span class="me-tag">ده أنت</span>' : "") + "</div>" +
         '<div class="rank-bar"><div style="width:' + pct + '%"></div></div></div>' +
         '<div class="rank-nums"><strong>' + fmtNum(r.words) + '</strong> كلمة<span class="r-sub">⏱️ ' +
-        fmtDuration(r.seconds) + " • " + fmtNum(speedPerMin(r.words, r.seconds)) + " كلمة/دقيقة</span></div>";
-      wrap.appendChild(row);
-    });
+        fmtDuration(r.seconds) + " • " + fmtNum(speedPerMin(r.words, r.seconds)) + " كلمة/دقيقة</span></div></div>";
+    }).join("");
+  }
+  function renderRankings() {
+    if (!currentUser) return;
+    var now = new Date();
+    var today = dateKey(now);
+    var yest = new Date(now); yest.setDate(now.getDate() - 1);
+    var prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    function monthName(d) {
+      try { return d.toLocaleDateString("ar-EG-u-nu-latn", { month: "long", year: "numeric" }); }
+      catch (e) { return dateKey(d).slice(0, 7); }
+    }
+    var sections = [
+      { title: "🏆 النهارده", rows: aggregate("today") },
+      { title: "أمس — " + fmtDate(yest), rows: aggregateFor(function (d) { return d === dateKey(yest); }) },
+      { title: "🏆 الشهر ده — " + monthName(now), rows: aggregate("month") },
+      { title: "الشهر اللي فات — " + monthName(prevMonth), rows: aggregateFor(function (d) { return String(d).slice(0, 7) === dateKey(prevMonth).slice(0, 7); }) },
+      { title: "🥇 السنة دي — " + now.getFullYear(), rows: aggregate("year") },
+      { title: "السنة اللي فاتت — " + (now.getFullYear() - 1), rows: aggregateFor(function (d) { return String(d).slice(0, 4) === String(now.getFullYear() - 1); }) }
+    ];
+    $("rankList").innerHTML = sections.map(function (sec) {
+      return '<div class="rank-section"><h3>' + esc(sec.title) + "</h3>" + rankRowsHtml(sec.rows) + "</div>";
+    }).join("");
   }
 
   /* ---------------- رسم عام ---------------- */
@@ -1412,23 +1396,19 @@
     if (active === "page-myworks") { renderMyWorks(); renderLastSummary(); }
     else if (active === "page-people") { renderPeople(); }
     else if (active === "page-rankings") { renderRankings(); }
-    else { renderTypeChips(); renderHome(); }
+    else { renderHome(); }
   }
 
   /* ---------------- بداية ---------------- */
   async function init() {
     setAuthMode("login");
-    renderTypeChips();
-    var banner = $("modeBanner");
     if (MODE === "firebase") {
-      banner.textContent = "☁️ وضع سحابي — متزامن بين الأجهزة";
       try {
         var restored = await initFirebase();
         if (restored) { await enterApp(restored); return; }
         if (fb && !fb.auth.currentUser) { /* لسه على شاشة الدخول */ }
       } catch (e) {
         MODE = "local";
-        banner.textContent = "⚠️ تعذر الاتصال بالسحابة — وضع محلي مؤقتًا.";
       }
       if (MODE === "firebase" && fb) {
         fb.auth.onAuthStateChanged(async function (user) {
@@ -1442,7 +1422,6 @@
         });
       }
     } else {
-      banner.textContent = "🧪 وضع محلي — البيانات على هذا الجهاز فقط";
       var savedId = null;
       try { savedId = JSON.parse(localStorage.getItem(LS_SESSION) || "null"); } catch (e) {}
       if (savedId) {

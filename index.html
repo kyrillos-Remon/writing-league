@@ -18,12 +18,12 @@
     <aside class="auth-branding">
       <div class="brand-mark">✒️</div>
       <h1>رابطة الكتّاب</h1>
-      <p class="brand-tag">اكتب في وورد.. ونافس أصحابك في الترتيب.</p>
+      <p class="brand-tag">اكتب في وورد، ونافس أصحابك — كلمة كلمة لحد القمة.</p>
       <ul class="brand-feats">
-        <li>حساب لكل واحد فيكم</li>
-        <li>الكتابة في وورد بملف حقيقي</li>
-        <li>مين بيكتب دلوقتي؟</li>
-        <li>ترتيب النهارده والشهر والسنة</li>
+        <li>حساب خاص — كلماتك ووقتك متسجلين باسمك</li>
+        <li>كتابة حقيقية داخل Microsoft Word</li>
+        <li>شوف مين بيكتب الآن، وفي أنهي عمل</li>
+        <li>ترتيب يومي وشهري وسنوي بينكم</li>
       </ul>
     </aside>
 
@@ -34,40 +34,41 @@
           <button type="button" id="authTabSignup">حساب جديد</button>
         </div>
         <form id="authForm" autocomplete="off">
-          <div id="authFirstWrap">
-            <label class="f-label" for="authFirst">الاسم الأول</label>
-            <input type="text" id="authFirst" placeholder="الاسم الأول" maxlength="40" autocomplete="given-name">
+          <div class="field-float" id="authFirstWrap">
+            <input type="text" id="authFirst" placeholder=" " maxlength="40" autocomplete="given-name">
+            <label for="authFirst">الاسم الأول</label>
           </div>
-          <div id="authLastWrap">
-            <label class="f-label" for="authLast">الاسم الثاني</label>
-            <input type="text" id="authLast" placeholder="الاسم الثاني" maxlength="40" autocomplete="family-name">
+          <div class="field-float" id="authLastWrap">
+            <input type="text" id="authLast" placeholder=" " maxlength="40" autocomplete="family-name">
+            <label for="authLast">الاسم الثاني</label>
           </div>
-          <label class="f-label" for="authEmail">البريد الإلكتروني</label>
-          <input type="email" id="authEmail" placeholder="example@mail.com" maxlength="80" dir="ltr" autocomplete="email">
-          <label class="f-label" for="authPassword">كلمة المرور</label>
-          <div class="pass-wrap">
-            <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64" autocomplete="current-password">
+          <div class="field-float">
+            <input type="email" id="authEmail" placeholder=" " maxlength="80" dir="ltr" autocomplete="email">
+            <label for="authEmail">البريد الإلكتروني</label>
+          </div>
+          <div class="field-float pass-wrap">
+            <input type="password" id="authPassword" placeholder=" " maxlength="64" autocomplete="current-password">
+            <label for="authPassword">كلمة المرور</label>
             <button type="button" class="pass-toggle" data-target="authPassword" aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار / إخفاء"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
-          <div id="authConfirmWrap" hidden>
-            <label class="f-label" for="authPassword2">تأكيد كلمة المرور</label>
-            <div class="pass-wrap">
-              <input type="password" id="authPassword2" placeholder="اكتبها تاني" maxlength="64">
-              <button type="button" class="pass-toggle" data-target="authPassword2" aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار / إخفاء"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-            </div>
+          <div class="field-float pass-wrap" id="authConfirmWrap" hidden>
+            <input type="password" id="authPassword2" placeholder=" " maxlength="64">
+            <label for="authPassword2">تأكيد كلمة المرور</label>
+            <button type="button" class="pass-toggle" data-target="authPassword2" aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار / إخفاء"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
           <p class="error" id="authError" role="alert" hidden></p>
           <button type="submit" class="btn primary full" id="authSubmitBtn">دخول</button>
         </form>
 
         <div id="resetBox" hidden>
-          <label class="f-label" for="resetEmail">إيميلك المسجل</label>
-          <input type="email" id="resetEmail" placeholder="example@mail.com" maxlength="80" dir="ltr">
+          <div class="field-float">
+            <input type="email" id="resetEmail" placeholder=" " maxlength="80" dir="ltr">
+            <label for="resetEmail">البريد الإلكتروني</label>
+          </div>
           <button type="button" class="btn full" id="resetBtn">ابعت رابط الاستعادة</button>
           <p class="hint small" id="resetMsg"></p>
         </div>
         <button type="button" class="link-btn reset-link" id="resetToggleBtn">نسيت كلمة المرور؟</button>
-        <p class="mode-banner" id="modeBanner"></p>
       </div>
     </div>
   </div>
@@ -119,10 +120,14 @@
 
       <div class="card" id="newWorkCard" hidden>
         <h3>كتابة جديدة</h3>
-        <label class="f-label">نوع العمل</label>
-        <div id="typeChips" class="type-chips"></div>
-        <label class="f-label" for="workTitle">اسم العمل</label>
-        <input type="text" id="workTitle" placeholder="اسم العمل" maxlength="80" autocomplete="off">
+        <div class="field-float">
+          <input type="text" id="workType" placeholder=" " maxlength="60" autocomplete="off">
+          <label for="workType">نوع العمل</label>
+        </div>
+        <div class="field-float">
+          <input type="text" id="workTitle" placeholder=" " maxlength="80" autocomplete="off">
+          <label for="workTitle">اسم العمل</label>
+        </div>
         <p class="error" id="newWorkError" role="alert" hidden></p>
         <div class="form-actions">
           <button type="button" class="btn ghost" id="cancelNewBtn">إلغاء</button>
@@ -155,31 +160,19 @@
       </div>
 
       <div class="card word-card" id="wordPanel">
-        <h3>📄 الكتابة في وورد <span class="word-chip">Word</span></h3>
-        <ol class="word-steps">
-          <li>نزّل الملف وافتحه في وورد (لو ظهر Enable Editing دوسه) واكتب فيه</li>
-          <li>احفظ في وورد بـ <kbd>Ctrl+S</kbd> — العدّ بيتحرك عند الحفظ بس</li>
-          <li>اختر مجلد الملف (Downloads غالبًا) هنا مرة واحدة</li>
-        </ol>
-        <p class="word-status" id="wordFileStatus">لسه مخترتش ملف.</p>
-        <p class="hint small" id="wordDiag"></p>
         <div class="word-actions">
-          <button type="button" class="btn" id="downloadWordBtn">⬇️ ملف الوورد (.docx)</button>
-          <button type="button" class="btn primary" id="pickWordBtn">📂 اختر مجلد ملف الوورد وابدأ العدّ</button>
-          <button type="button" class="btn ghost" id="forceReadBtn" title="اقرأ الملف دلوقتي">🔄 اقرأ الملف</button>
+          <button type="button" class="btn primary big" id="pickWordBtn">📂 اختر مجلد ملف الوورد وابدأ العدّ</button>
         </div>
         <div id="wordFileList" class="word-file-list" hidden></div>
-        <button type="button" class="link-btn small" id="pickFileDirectBtn">أو اختر الملف مباشرة</button>
-        <p class="hint small" id="wordBrowserNote">وورد مباشر: Chrome أو Edge على الكمبيوتر.</p>
-        <button type="button" class="link-btn" id="siteFallbackBtn">أو اكتب هنا في الموقع</button>
+        <p class="word-status" id="wordFileStatus">لسه مخترتش ملف.</p>
       </div>
 
-      <div class="stat-pills">
-        <div class="pill"><span>⏱️ وقت الجلسة</span><strong id="edTime">00:00:00</strong></div>
-        <div class="pill"><span>📝 كلمات الجلسة</span><strong id="edSessionWords">0</strong></div>
-        <div class="pill"><span>📄 كلمات النص</span><strong id="edDocWords">0</strong></div>
-        <div class="pill"><span>🏃 سرعتك /دقيقة</span><strong id="edSpeed">0</strong></div>
-        <div class="pill"><span>🏆 إجمالي وقت العمل</span><strong id="edTotalTime">0 د</strong></div>
+      <div class="stats-line">
+        <span>⏱️ <strong id="edTime">00:00:00</strong></span>
+        <span>📝 الجلسة <strong id="edSessionWords">0</strong></span>
+        <span>📄 النص <strong id="edDocWords">0</strong></span>
+        <span>🏃 <strong id="edSpeed">0</strong>/د</span>
+        <span>🏆 <strong id="edTotalTime">0 د</strong></span>
       </div>
       <p class="timer-status" id="timerStatus"></p>
       <p class="save-line"><span id="saveStatus"></span></p>
@@ -209,13 +202,7 @@
 
     <!-- الترتيب -->
     <section id="page-rankings" class="page">
-      <h2>🏆 الترتيب</h2>
-      <div class="segmented" id="rankTabs">
-        <button type="button" data-range="today">النهارده</button>
-        <button type="button" data-range="month" class="active">الشهر</button>
-        <button type="button" data-range="year">السنة</button>
-      </div>
-      <p class="hint" id="rankPeriodLabel"></p>
+      <h2>👑 الترتيب</h2>
       <div id="rankList"></div>
     </section>
 
