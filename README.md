@@ -32,7 +32,7 @@
 
 1. ادخل [console.firebase.google.com](https://console.firebase.google.com) واعمل مشروع جديد — مثلًا اسمه `writers-league`.
 2. من المشروع: **Authentication ← Sign-in method ← Email/Password ← فعّله**.
-3. من **Firestore Database ← Create database** اختار *Production mode*، وبعدين من تبويب **Rules** الصق **قواعد الأمان** اللي تحت في القسم المخصص ليها هنا، ودوّس **Publish**. (لو نشرت قواعد قبل كده، حدّثها بنفس القواعد دي عشان دخول اسم المستخدم وحفظ نصوص الأعمال بالطريقة السريعة يشتغلوا.)
+3. من **Firestore Database ← Create database** اختار *Production mode*، وبعدين من تبويب **Rules** الصق **قواعد الأمان** اللي تحت في القسم المخصص ليها هنا، ودوّس **Publish**. (لو نشرت قواعد قبل كده، حدّثها بنفس القواعد دي عشان حفظ نصوص الأعمال بالطريقة السريعة يشتغل — الدخول والاستعادة بالإيميل شغالين من غير تحديث.)
 4. من **Project settings ← Your apps ← Web (</>)** سجّل تطبيق ويب وانسخ الـ `firebaseConfig`.
 5. الصق القيم دي في ملف **`firebase-config.js`** وارفعه على الريبو على GitHub (Add file ← Upload files ← Commit) — الريبو ده أصلًا شغال بالمفاتيح دي.
 
@@ -57,13 +57,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /usernames/{name} {
-      // قراءة عامة لازمة لتسجيل الدخول باسم المستخدم (الإيميل هو الأساس للدخول والاستعادة)
-      allow read: if true;
-      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-      allow update: if request.auth != null && resource.data.uid == request.auth.uid;
-      allow delete: if false;
-    }
+    // لا حاجة لمجموعة usernames: البريد الإلكتروني هو هوية الحساب للدخول والاستعادة
 
     match /worksContent/{workId} {
       allow read: if request.auth != null;

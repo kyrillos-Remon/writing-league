@@ -34,22 +34,26 @@
           <button type="button" id="authTabSignup">حساب جديد</button>
         </div>
         <form id="authForm" autocomplete="off">
-          <label class="f-label" for="authUsername" id="authUserLabel">اسم المستخدم أو البريد الإلكتروني</label>
-          <input type="text" id="authUsername" placeholder="الاسم أو الإيميل" maxlength="60">
-          <div id="authEmailWrap" hidden>
-            <label class="f-label" for="authEmail">البريد الإلكتروني (لاستعادة كلمة المرور)</label>
-            <input type="email" id="authEmail" placeholder="example@mail.com" maxlength="80" dir="ltr">
+          <div id="authFirstWrap">
+            <label class="f-label" for="authFirst">الاسم الأول</label>
+            <input type="text" id="authFirst" placeholder="الاسم الأول" maxlength="40" autocomplete="given-name">
           </div>
+          <div id="authLastWrap">
+            <label class="f-label" for="authLast">الاسم الثاني</label>
+            <input type="text" id="authLast" placeholder="الاسم الثاني" maxlength="40" autocomplete="family-name">
+          </div>
+          <label class="f-label" for="authEmail">البريد الإلكتروني</label>
+          <input type="email" id="authEmail" placeholder="example@mail.com" maxlength="80" dir="ltr" autocomplete="email">
           <label class="f-label" for="authPassword">كلمة المرور</label>
           <div class="pass-wrap">
-            <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64">
-            <button type="button" class="pass-toggle" data-target="authPassword" aria-label="إظهار كلمة المرور" title="إظهار / إخفاء">👁️</button>
+            <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64" autocomplete="current-password">
+            <button type="button" class="pass-toggle" data-target="authPassword" aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار / إخفاء"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
           <div id="authConfirmWrap" hidden>
             <label class="f-label" for="authPassword2">تأكيد كلمة المرور</label>
             <div class="pass-wrap">
               <input type="password" id="authPassword2" placeholder="اكتبها تاني" maxlength="64">
-              <button type="button" class="pass-toggle" data-target="authPassword2" aria-label="إظهار كلمة المرور" title="إظهار / إخفاء">👁️</button>
+              <button type="button" class="pass-toggle" data-target="authPassword2" aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار / إخفاء"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
           </div>
           <p class="error" id="authError" role="alert" hidden></p>

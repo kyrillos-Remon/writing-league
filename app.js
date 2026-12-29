@@ -73,6 +73,21 @@
     var s = String(username || "?").trim();
     return s ? s.charAt(0).toUpperCase() : "?";
   }
+  function displayNameOf(u) {
+    if (!u) return "مستخدم";
+    return u.name || u.username || "مستخدم";
+  }
+  function profileToUser(uidv, p, email) {
+    p = p || {};
+    var name = p.name || p.username || (email ? String(email).split("@")[0] : "مستخدم");
+    return {
+      id: uidv, name: name,
+      firstName: p.firstName || String(name).split(" ")[0],
+      lastName: p.lastName || "",
+      email: p.email || email || "",
+      color: p.color || colorFor(name)
+    };
+  }
   function sanitizeFileName(s) {
     return String(s || "عمل").trim().replace(/[\\/:*?"<>|]/g, "-") || "عمل";
   }
@@ -131,7 +146,12 @@
   function localSaveData(d) { lsSet(LS_DATA, d); }
   function refreshLocalCaches() {
     var users = lsGet(LS_USERS, []);
-    allUsers = users.map(function (u) { return { id: u.id, username: u.username, color: u.color, createdAt: u.createdAt }; });
+    allUsers = users.map(function (u) {
+      return {
+        id: u.id, name: u.name || u.username, firstName: u.firstName || "", lastName: u.lastName || "",
+        email: u.email || "", color: u.color, createdAt: u.createdAt
+      };
+    });
     var d = localLoadData();
     allWorks = d.works;
     allDaily = Object.values(d.daily || {});
@@ -230,7 +250,8 @@
   function dbSetPresence(patch) {
     var payload = Object.assign({
       uid: currentUser ? currentUser.id : "",
-      username: currentUser ? currentUser.username : "",
+      name: currentUser ? currentUser.name : "",
+      username: currentUser ? currentUser.name : "",
       writingNow: false, workId: null, workTitle: "", workType: "",
       updatedAt: Date.now()
     }, patch || {});
@@ -277,7 +298,7 @@
   /* البريد الإلكتروني الحقيقي هو هوية حساب Firebase (عشان استعادة كلمة المرور توصل للإيميل) */
   function fbErrorMessage(err) {
     var code = (err && err.code) || "";
-    if (code.indexOf("email-already-in-use") >= 0 || code.indexOf("credential-already") >= 0) return "اسم المستخدم ده مستخدم قبل كده. جرّب اسم تاني.";
+    if (code.indexOf("email-already-in-use") >= 0 || code.indexOf("credential-already") >= 0) return "البريد الإلكتروني ده مسجل قبل كده. سجّل دخول بيه.";
     if (code.indexOf("invalid-credential") >= 0 || code.indexOf("wrong-password") >= 0 || code.indexOf("user-not-found") >= 0) return "اسم المستخدم أو كلمة المرور غلط.";
     if (code.indexOf("weak-password") >= 0) return "كلمة المرور ضعيفة. خليها 6 حروف على الأقل.";
     if (code.indexOf("too-many-requests") >= 0) return "محاولات كتير أوي. استنى دقيقة وجرّب تاني.";
@@ -299,11 +320,7 @@
         try {
           var snap = await fb.db.collection("users").doc(user.uid).get();
           var p = snap.exists ? snap.data() : {};
-          resolve({
-            id: user.uid,
-            username: p.username || "مستخدم",
-            color: p.color || colorFor(p.username || user.uid)
-          });
+          resolve(profileToUser(user.uid, p, user.email));
         } catch (e) { resolve(null); }
       });
     });
@@ -315,11 +332,10 @@
     $("authTabLogin").classList.toggle("active", m === "login");
     $("authTabSignup").classList.toggle("active", m === "signup");
     $("authConfirmWrap").hidden = m !== "signup";
-    $("authEmailWrap").hidden = m !== "signup";
+    $("authFirstWrap").hidden = m !== "signup";
+    $("authLastWrap").hidden = m !== "signup";
     $("resetToggleBtn").hidden = m !== "login";
     if (m === "login") $("resetBox").hidden = true;
-    $("authUserLabel").textContent = m === "signup" ? "اسم المستخدم" : "اسم المستخدم أو البريد الإلكتروني";
-    $("authUsername").placeholder = m === "signup" ? "مثال: kyrillos" : "الاسم أو الإيميل";
     $("authSubmitBtn").textContent = m === "signup" ? "اعمل الحساب وادخل" : "دخول";
     hideAuthError();
   }
@@ -330,121 +346,98 @@
   $("authTabLogin").addEventListener("click", function () { setAuthMode("login"); });
   $("authTabSignup").addEventListener("click", function () { setAuthMode("signup"); });
 
-  function validateUsername(u) {
-    if (!u || u.length < 2) return "اكتب اسم مستخدم (حرفين على الأقل).";
-    if (u.length > 24) return "اسم المستخدم طويل أوي (24 حرف كحد أقصى).";
-    if (/[\/\s\\]/.test(u)) return "اسم المستخدم ميكونش فيه مسافات ولا علامات / أو \\.";
-    return null;
-  }
+  /* التحقق من الاسم الأول والثاني والبريد داخل معالجة فورم الدخول */
 
-  async function handleLocalAuth(username, password, isSignup) {
+  async function handleLocalAuth(email, password, isSignup, firstName, lastName) {
     var users = lsGet(LS_USERS, []);
+    var key = String(email || "").trim().toLowerCase();
     if (isSignup) {
-      if (users.some(function (x) { return normUser(x.username) === normUser(username); })) {
-        throw new Error("اسم المستخدم ده مستخدم قبل كده.");
+      if (users.some(function (x) { return normUser(x.email) === key; })) {
+        throw new Error("البريد الإلكتروني مسجل قبل كده. جرّب تسجيل الدخول.");
       }
       var salt = uid();
       var hash = await sha256(salt + ":" + password);
+      var name = (firstName + " " + lastName).trim();
       var user = {
-        id: uid(), username: username.trim(),
+        id: uid(), firstName: firstName, lastName: lastName, name: name, email: key,
         salt: salt, passHash: hash,
-        color: colorFor(username), createdAt: Date.now()
+        color: colorFor(name), createdAt: Date.now()
       };
       users.push(user); lsSet(LS_USERS, users);
       lsSet(LS_SESSION, user.id);
-      return { id: user.id, username: user.username, color: user.color };
+      return { id: user.id, name: user.name, firstName: user.firstName, lastName: user.lastName, email: key, color: user.color };
     }
     var found = null;
     for (var i = 0; i < users.length; i++) {
-      if (normUser(users[i].username) === normUser(username)) { found = users[i]; break; }
+      if (normUser(users[i].email) === key) { found = users[i]; break; }
     }
-    if (!found) throw new Error("اسم المستخدم أو كلمة المرور غلط.");
+    if (!found) throw new Error("البريد الإلكتروني أو كلمة المرور غلط.");
     var check = await sha256(found.salt + ":" + password);
-    if (check !== found.passHash) throw new Error("اسم المستخدم أو كلمة المرور غلط.");
+    if (check !== found.passHash) throw new Error("البريد الإلكتروني أو كلمة المرور غلط.");
     lsSet(LS_SESSION, found.id);
-    return { id: found.id, username: found.username, color: found.color };
+    var foundName = found.name || found.username || key.split("@")[0];
+    return {
+      id: found.id, name: foundName, firstName: found.firstName || foundName.split(" ")[0],
+      lastName: found.lastName || "", email: key, color: found.color
+    };
   }
 
-  async function handleFirebaseAuth(identifier, password, isSignup, signupEmail) {
-    var unameKey = normUser(identifier);
+  async function handleFirebaseAuth(email, password, isSignup, firstName, lastName) {
+    email = String(email || "").trim().toLowerCase();
     if (isSignup) {
-      var username = String(identifier).trim();
-      var email = String(signupEmail || "").trim().toLowerCase();
-      // الحساب الأساسي بإيميل حقيقي عشان رسائل استعادة كلمة المرور توصل فعليًا
+      // البريد هو هوية الحساب: الدخول والاستعادة بيه علطول، من غير بحث ولا وسطاء
       var cred = await fb.auth.createUserWithEmailAndPassword(email, password);
-      var uidv = cred.user.uid;
-      // دلوقتي مسجلين دخول، فنقدر نقرأ ونتأكد إن اسم المستخدم مش محجوز
-      var nameSnap = await fb.db.collection("usernames").doc(unameKey).get();
-      if (nameSnap.exists) {
-        try { await cred.user.delete(); } catch (e) {}
-        throw new Error("اسم المستخدم ده مستخدم قبل كده.");
-      }
-      var color = colorFor(username);
-      await fb.db.collection("usernames").doc(unameKey).set({ uid: uidv, username: username, email: email });
-      await fb.db.collection("users").doc(uidv).set({
-        username: username, email: email, color: color, createdAt: Date.now()
+      var name = (firstName + " " + lastName).trim();
+      var color = colorFor(name);
+      await fb.db.collection("users").doc(cred.user.uid).set({
+        firstName: firstName, lastName: lastName, name: name, email: email, color: color, createdAt: Date.now()
       });
-      return { id: uidv, username: username, color: color };
+      return { id: cred.user.uid, name: name, firstName: firstName, lastName: lastName, email: email, color: color };
     }
-    // دخول: المعرف ممكن يبقى الإيميل مباشرة أو اسم المستخدم (بنبحث عنه في خريطة الأسماء)
-    var loginEmail = String(identifier).trim().toLowerCase();
-    var lookupSnap = null;
-    if (loginEmail.indexOf("@") < 0) {
-      lookupSnap = await fb.db.collection("usernames").doc(unameKey).get()
-        .catch(function () { return null; });
-      if (!lookupSnap || !lookupSnap.exists) throw new Error("اسم المستخدم مش موجود. جرّب البريد الإلكتروني.");
-      loginEmail = String(lookupSnap.data().email || "").toLowerCase();
-      if (!loginEmail) throw new Error("الحساب ده من غير بريد مسجل. سجّل بالبريد الإلكتروني.");
-    }
-    var cred2 = await fb.auth.signInWithEmailAndPassword(loginEmail, password);
+    var cred2 = await fb.auth.signInWithEmailAndPassword(email, password);
     var snap = await fb.db.collection("users").doc(cred2.user.uid).get();
     if (!snap.exists) {
-      // حساب انقطع إنشاؤه قبل حفظ البروفايل — نصلحه دلوقتي
-      var healName = identifier.indexOf("@") >= 0 ? loginEmail.split("@")[0] : String(identifier).trim();
+      var healName = email.split("@")[0];
       var healColor = colorFor(healName);
       await fb.db.collection("users").doc(cred2.user.uid).set({
-        username: healName, email: loginEmail, color: healColor, createdAt: Date.now()
+        firstName: healName, lastName: "", name: healName, email: email, color: healColor, createdAt: Date.now()
       });
-      if (identifier.indexOf("@") < 0) {
-        await fb.db.collection("usernames").doc(unameKey)
-          .set({ uid: cred2.user.uid, username: healName, email: loginEmail }).catch(function () {});
-      }
-      return { id: cred2.user.uid, username: healName, color: healColor };
+      return { id: cred2.user.uid, name: healName, firstName: healName, lastName: "", email: email, color: healColor };
     }
     var p = snap.data();
-    if (p.email && lookupSnap && lookupSnap.exists && !lookupSnap.data().email) {
-      fb.db.collection("usernames").doc(unameKey)
-        .set({ email: String(p.email).toLowerCase() }, { merge: true }).catch(function () {});
+    var user = profileToUser(cred2.user.uid, p, email);
+    if (!p.name && p.username) {
+      // ترحيل حساب قديم: الاسم كان محفوظ كـ username
+      fb.db.collection("users").doc(cred2.user.uid)
+        .set({ name: p.username, firstName: p.username, lastName: "" }, { merge: true }).catch(function () {});
     }
-    return { id: cred2.user.uid, username: p.username || identifier, color: p.color || colorFor(p.username || identifier) };
+    return user;
   }
   function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || "").trim()); }
 
   $("authForm").addEventListener("submit", async function (e) {
     e.preventDefault();
     hideAuthError();
-    var identifier = $("authUsername").value.trim();
+    var email = $("authEmail").value.trim().toLowerCase();
     var password = $("authPassword").value;
     var isSignup = authMode === "signup";
-    var signupEmail = "";
+    var firstName = $("authFirst").value.trim();
+    var lastName = $("authLast").value.trim();
+    if (!validEmail(email)) return showAuthError("اكتب بريدًا إلكترونيًا صحيحًا.");
     if (isSignup) {
-      var uErr = validateUsername(identifier);
-      if (uErr) return showAuthError(uErr);
-      signupEmail = $("authEmail").value.trim().toLowerCase();
-      if (!validEmail(signupEmail)) return showAuthError("اكتب بريدًا إلكترونيًا صحيحًا — هنبعت لك عليه استعادة كلمة المرور.");
+      if (!firstName || !lastName) return showAuthError("اكتب الاسم الأول والثاني.");
       if ($("authPassword2").value !== password) return showAuthError("كلمتا المرور مش زي بعض.");
-    } else if (!identifier) {
-      return showAuthError("اكتب اسم المستخدم أو البريد الإلكتروني.");
     }
-    if (password.length < 6) return showAuthError("كلمة المرور لازم تكون 6 حروف على الأقل.");
+    if (!password) return showAuthError("اكتب كلمة المرور.");
+    if (isSignup && password.length < 6) return showAuthError("كلمة المرور لازم تكون 6 حروف على الأقل.");
     var btn = $("authSubmitBtn");
     btn.disabled = true; btn.textContent = "لحظة...";
     try {
       var user = MODE === "firebase"
-        ? await handleFirebaseAuth(identifier, password, isSignup, signupEmail)
-        : await handleLocalAuth(identifier, password, isSignup);
+        ? await handleFirebaseAuth(email, password, isSignup, firstName, lastName)
+        : await handleLocalAuth(email, password, isSignup, firstName, lastName);
       enterApp(user);
-      toast(isSignup ? "أهلًا بيك في رابطة الكتّاب ✒️" : "أهلًا بعودتك يا " + user.username + " 👋");
+      toast(isSignup ? "أهلًا بيك في رابطة الكتّاب ✒️" : "أهلًا بعودتك يا " + (user.firstName || user.name) + " 👋");
     } catch (err) {
       showAuthError(MODE === "firebase" ? fbErrorMessage(err) : (err.message || fbErrorMessage(err)));
     } finally {
@@ -453,14 +446,18 @@
     }
   });
 
-  // إظهار / إخفاء كلمة المرور
+  // إظهار / إخفاء كلمة المرور بأيقونة SVG
+  var EYE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/></svg>';
   document.querySelectorAll(".pass-toggle").forEach(function (btn) {
+    btn.innerHTML = EYE_SVG;
     btn.addEventListener("click", function () {
       var input = $(btn.dataset.target);
       if (!input) return;
       var show = input.type === "password";
       input.type = show ? "text" : "password";
-      btn.textContent = show ? "🙈" : "👁️";
+      btn.innerHTML = show ? EYE_OFF_SVG : EYE_SVG;
+      btn.setAttribute("aria-pressed", show ? "true" : "false");
       input.focus();
     });
   });
@@ -469,8 +466,7 @@
     var box = $("resetBox");
     box.hidden = !box.hidden;
     if (!box.hidden) {
-      var idv = $("authUsername").value.trim();
-      if (idv.indexOf("@") >= 0) $("resetEmail").value = idv;
+      if ($("authEmail").value.trim()) $("resetEmail").value = $("authEmail").value.trim();
       $("resetEmail").focus();
     }
   });
@@ -493,7 +489,10 @@
     if (MODE === "local") refreshLocalCaches();
     else subscribeFirebase();
     if (!allUsers.some(function (x) { return x.id === user.id; })) {
-      allUsers.push({ id: user.id, username: user.username, color: user.color });
+      allUsers.push({
+        id: user.id, name: user.name, firstName: user.firstName, lastName: user.lastName,
+        email: user.email, color: user.color
+      });
     }
     $("authScreen").hidden = true;
     $("appScreen").hidden = false;
@@ -598,7 +597,7 @@
   }
   function renderHome() {
     if (!currentUser) return;
-    $("welcomeTitle").textContent = "أهلًا، " + currentUser.username + " 👋";
+    $("welcomeTitle").textContent = "أهلًا، " + (currentUser.firstName || currentUser.name) + " 👋";
     var live = liveNowUsers();
     var strip = $("liveStrip");
     if (!live.length) {
@@ -607,7 +606,7 @@
       strip.innerHTML = "🟢 <strong>" + live.length + "</strong> بيكتبوا دلوقتي: " +
         live.map(function (u) {
           var p = presenceByUid[u.id] || {};
-          return "<strong>" + esc(u.username) + "</strong> في «" + esc(p.workTitle || "عمل") + "»";
+          return "<strong>" + esc(displayNameOf(u)) + "</strong> في «" + esc(p.workTitle || "عمل") + "»";
         }).join(" • ");
     }
     // بطاقات إحصائياتي النهاردة
@@ -670,7 +669,7 @@
     btn.disabled = true; btn.textContent = "لحظة...";
     try {
       var id = await dbCreateWork({
-        ownerId: currentUser.id, ownerName: currentUser.username,
+        ownerId: currentUser.id, ownerName: currentUser.name,
         type: selectedTypeKey, title: title, content: "",
         createdAt: Date.now(), updatedAt: Date.now(), totalActiveSeconds: 0
       });
@@ -1162,7 +1161,7 @@
     var live = liveNowUsers();
     $("liveCount").textContent = live.length;
     $("peopleLiveSummary").textContent = live.length
-      ? "🟢 بيكتب دلوقتي: " + live.length + " — " + live.map(function (u) { return u.username; }).join("، ")
+      ? "🟢 بيكتب دلوقتي: " + live.length + " — " + live.map(function (u) { return displayNameOf(u); }).join("، ")
       : "🟢 مفيش حد بيكتب دلوقتي.";
     var wrap = $("peopleList");
     wrap.innerHTML = "";
@@ -1173,7 +1172,7 @@
     var sorted = allUsers.slice().sort(function (a, b) {
       var aw = isWritingNow(a) ? 0 : 1, bw = isWritingNow(b) ? 0 : 1;
       if (aw !== bw) return aw - bw;
-      return String(a.username).localeCompare(String(b.username), "ar");
+      return String(displayNameOf(a)).localeCompare(String(displayNameOf(b)), "ar");
     });
     sorted.forEach(function (u) {
       var worksCount = allWorks.filter(function (w) { return w.ownerId === u.id; }).length;
@@ -1186,8 +1185,8 @@
         ? '<span class="now">🟢 بيكتب دلوقتي في «' + esc(p.workTitle || "—") + "» (" + esc(t.name) + ")</span>"
         : '<span class="idle">⚪ مش بيكتب دلوقتي</span>';
       row.innerHTML =
-        '<span class="avatar" style="background:' + esc(u.color || colorFor(u.username)) + '">' + esc(initialOf(u.username)) + "</span>" +
-        '<div class="person-main"><div class="person-name">' + esc(u.username) +
+        '<span class="avatar" style="background:' + esc(u.color || colorFor(displayNameOf(u))) + '">' + esc(initialOf(displayNameOf(u))) + "</span>" +
+        '<div class="person-main"><div class="person-name">' + esc(displayNameOf(u)) +
         (u.id === currentUser.id ? ' <span class="me-tag">ده أنت</span>' : "") + "</div>" +
         '<div class="person-status">' + statusHtml + "</div></div>" +
         '<div class="person-meta">📚 عمل <strong>' + worksCount + "</strong> عمل<br>انضم " + fmtDate(u.createdAt || Date.now()) + "</div>";
@@ -1217,7 +1216,7 @@
       if (!periodFilter(range, d.date)) return;
       var row = map.get(d.uid);
       if (!row) {
-        row = { user: { id: d.uid, username: "مستخدم", color: colorFor(d.uid) }, words: 0, seconds: 0 };
+        row = { user: { id: d.uid, name: "مستخدم", color: colorFor(d.uid) }, words: 0, seconds: 0 };
         map.set(d.uid, row);
       }
       row.words += d.wordsAdded || 0;
@@ -1225,7 +1224,7 @@
     });
     return Array.from(map.values()).sort(function (a, b) {
       return b.words - a.words || b.seconds - a.seconds ||
-        String(a.user.username).localeCompare(String(b.user.username), "ar");
+        String(displayNameOf(a.user)).localeCompare(String(displayNameOf(b.user)), "ar");
     });
   }
   $("rankTabs").addEventListener("click", function (e) {
@@ -1256,8 +1255,8 @@
       var pct = r.words > 0 ? Math.max(3, Math.round(r.words / maxWords * 100)) : 0;
       row.innerHTML =
         '<div class="rank-pos">' + (i < 3 ? medals[i] : "#" + (i + 1)) + "</div>" +
-        '<span class="avatar" style="width:44px;height:44px;background:' + esc(r.user.color || colorFor(r.user.username)) + '">' + esc(initialOf(r.user.username)) + "</span>" +
-        '<div><div class="rank-name">' + esc(r.user.username) +
+        '<span class="avatar" style="width:44px;height:44px;background:' + esc(r.user.color || colorFor(displayNameOf(r.user))) + '">' + esc(initialOf(displayNameOf(r.user))) + "</span>" +
+        '<div><div class="rank-name">' + esc(displayNameOf(r.user)) +
         (r.user.id === currentUser.id ? ' <span class="me-tag">ده أنت</span>' : "") + "</div>" +
         '<div class="rank-bar"><div style="width:' + pct + '%"></div></div></div>' +
         '<div class="rank-nums"><strong>' + fmtNum(r.words) + '</strong> كلمة<span class="r-sub">⏱️ ' +
@@ -1269,7 +1268,7 @@
   /* ---------------- رسم عام ---------------- */
   function renderAll() {
     if (!currentUser) return;
-    $("sessionUser").textContent = "@" + currentUser.username;
+    $("sessionUser").textContent = currentUser.name;
     $("liveCount").textContent = liveNowUsers().length;
     // سرعة: نرسم الصفحة الظاهرة بس، والباقي بيتحدث أول ما تتنقل له
     var activeEl = document.querySelector(".page.active");
@@ -1302,7 +1301,7 @@
             try {
               var snap = await fb.db.collection("users").doc(user.uid).get();
               var p = snap.exists ? snap.data() : {};
-              await enterApp({ id: user.uid, username: p.username || "مستخدم", color: p.color || colorFor(p.username || user.uid) });
+              await enterApp(profileToUser(user.uid, p, user.email));
             } catch (e) {}
           }
         });
