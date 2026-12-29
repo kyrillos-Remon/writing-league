@@ -738,11 +738,13 @@
     $("siteEditorWrap").hidden = true;
     $("editor").value = loadedContent || "";
     setWordStatus("لسه مخترتش ملف وورد.");
-    if (!("showOpenFilePicker" in window)) {
-      $("wordBrowserNote").textContent = "⚠️ متصفحك الحالي لا يدعم وضع الوورد المباشر — استخدم Chrome أو Edge على الكمبيوتر، أو «الكتابة هنا على الموقع» تحت.";
+    if (!("showDirectoryPicker" in window) && !("showOpenFilePicker" in window)) {
+      $("wordBrowserNote").textContent = "⚠️ وضع الوورد محتاج Chrome أو Edge على الكمبيوتر — أو اكتب هنا في الموقع تحت.";
       $("pickWordBtn").disabled = true;
+      $("pickFileDirectBtn").hidden = true;
     } else {
       $("pickWordBtn").disabled = false;
+      $("pickFileDirectBtn").hidden = false;
     }
     updatePauseBtn();
     showPage("editor");
@@ -782,11 +784,12 @@
     dbSetPresence({ writingNow: true, workId: currentWork.id, workTitle: currentWork.title, workType: currentWork.type });
     setTimeout(function () { $("editor").focus(); }, 60);
   }
-  function startWordSession(handle) {
+  function startWordSession(handle, dirHandle, fileName) {
     if (!currentWork) return;
     session = newSessionBase(currentWork.id, "word");
-    session.handle = handle;
-    session.wordFileName = handle.name || "ملف الوورد";
+    session.handle = handle || null;
+    session.dirHandle = dirHandle || null;
+    session.wordFileName = fileName || (handle && handle.name) || "ملف الوورد";
     session.lastText = null;
     session.lastModified = 0;
     session.lastSize = -1;
@@ -908,10 +911,17 @@
     return await file.text();
   }
   async function pollWordFile(force) {
-    if (!session || session.mode !== "word" || !session.handle || session.polling) return;
+    if (!session || session.mode !== "word" || (!session.handle && !session.dirHandle) || session.polling) return;
     session.polling = true;
     try {
-      var file = await session.handle.getFile();
+      var file;
+      if (session.dirHandle) {
+        // مقبض جديد كل قراءة من المجلد: بيعدّي استبدال وورد للملف عند الحفظ
+        var freshHandle = await session.dirHandle.getFileHandle(session.wordFileName);
+        file = await freshHandle.getFile();
+      } else {
+        file = await session.handle.getFile();
+      }
       var checkedAt = new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       var diag = $("wordDiag");
       if (diag) {
@@ -919,7 +929,13 @@
           new Date(file.lastModified).toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) +
           " • آخر فحص: " + checkedAt;
       }
-      if (!force && session.lastText !== null && file.lastModified === session.lastModified && file.size === session.lastSize) return;
+      if (!force && session.lastText !== null && file.lastModified === session.lastModified && file.size === session.lastSize) {
+        if (session.running && !session.staleWarned && (Date.now() - session.lastChangeAt > 60000)) {
+          session.staleWarned = true;
+          setWordStatus("⏳ لم يصل حفظ جديد منذ أكثر من دقيقة — احفظ في وورد (Ctrl+S). لو حفظت فعلًا ولم يتغير شيء، اختر مجلد الملف تاني.", false);
+        }
+        return;
+      }
       var text = await readWordFileText(file);
       var wc = countWords(text);
       var timeNow = checkedAt;
@@ -939,6 +955,7 @@
       session.lastModified = file.lastModified;
       session.lastSize = file.size;
       session.lastChangeAt = Date.now();
+      session.staleWarned = false;
       setSaveStatus("📄 آخر حفظ مقروء من الوورد: " + timeNow);
       var now = Date.now();
       if (now - (session.lastSaveAt || 0) > 6000) {
@@ -955,14 +972,27 @@
       if (session) session.polling = false;
     }
   }
-  if ($("pickWordBtn")) $("pickWordBtn").addEventListener("click", async function () {
-    if (!currentWork) return;
+  function renderWordFileList(dirHandle, names) {
+    var wrap = $("wordFileList");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    if (!names.length) { wrap.hidden = true; return; }
+    wrap.hidden = false;
+    names.forEach(function (name) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "btn small"; b.textContent = "📄 " + name;
+      b.addEventListener("click", function () {
+        wrap.hidden = true;
+        startWordSession(null, dirHandle, name);
+      });
+      wrap.appendChild(b);
+    });
+  }
+  async function pickWordFileDirect() {
     if (!("showOpenFilePicker" in window)) {
       toast("المتصفح ده لا يدعم وضع الوورد — استخدم Chrome أو Edge، أو وضع الموقع البديل تحت.");
       return;
     }
-    if (session && session.mode === "word") { toast("العدّ شغال بالفعل على ملف الوورد ✅"); return; }
-    if (session) await finalizeSession(false);
     try {
       var picked = await window.showOpenFilePicker({
         multiple: false,
@@ -983,16 +1013,50 @@
           if (perm === "denied") { setWordStatus("⚠️ إذن قراءة الملف مرفوض. اختر الملف تاني ووافق على الإذن.", false); return; }
         } catch (e) {}
       }
-      startWordSession(handle);
+      startWordSession(handle, null, handle.name);
     } catch (e) {
       if (!e || e.name !== "AbortError") toast("حصلت مشكلة في اختيار الملف. جرّب تاني.");
     }
+  }
+  // الوضع الأساسي: اختيار مجلد — كل قراءة بتطلب الملف من المجلد من جديد،
+  // فتعديل/حفظ وورد (اللي بيستبدل الملف) بيتشاف فورًا بدل ما المقبض القديم يقرأ نسخة قديمة
+  if ($("pickWordBtn")) $("pickWordBtn").addEventListener("click", async function () {
+    if (!currentWork) return;
+    if (session && session.mode === "word") { toast("العدّ شغال بالفعل ✅"); return; }
+    if (session) await finalizeSession(false);
+    if (!window.showDirectoryPicker) { await pickWordFileDirect(); return; }
+    try {
+      var dir = await window.showDirectoryPicker({ mode: "read" });
+      if (dir.requestPermission) { try { await dir.requestPermission({ mode: "read" }); } catch (e) {} }
+      var expected = sanitizeFileName(currentWork.title) + ".docx";
+      var expectedFound = false;
+      try { await dir.getFileHandle(expected); expectedFound = true; } catch (e) {}
+      if (expectedFound) { startWordSession(null, dir, expected); return; }
+      var names = [];
+      for await (var entry of dir.values()) {
+        if (entry.kind === "file" && /\.(docx|txt)$/i.test(entry.name)) names.push(entry.name);
+        if (names.length >= 25) break;
+      }
+      renderWordFileList(dir, names);
+      setWordStatus(names.length
+        ? "المجلد اتفتح — اختر ملف العمل من القايمة:"
+        : "مفيش ملفات وورد في المجلد ده. جرّب مجلد التنزيلات (Downloads).", false);
+    } catch (e) {
+      if (!e || e.name !== "AbortError") toast("حصلت مشكلة في اختيار المجلد. جرّب تاني.");
+    }
+  });
+  if ($("pickFileDirectBtn")) $("pickFileDirectBtn").addEventListener("click", async function () {
+    if (!currentWork) return;
+    if (session && session.mode === "word") { toast("العدّ شغال بالفعل ✅"); return; }
+    if (session) await finalizeSession(false);
+    await pickWordFileDirect();
   });
   if ($("forceReadBtn")) $("forceReadBtn").addEventListener("click", async function () {
     if (!session || session.mode !== "word") { toast("اختر ملف الوورد الأول 📄"); return; }
     // الكليك ده إيماءة من المستخدم، فهو الوقت المناسب لتجديد إذن القراءة لو ضاع
-    if (session.handle && session.handle.requestPermission) {
-      try { await session.handle.requestPermission({ mode: "read" }); } catch (e) {}
+    var permTarget = session.dirHandle || session.handle;
+    if (permTarget && permTarget.requestPermission) {
+      try { await permTarget.requestPermission({ mode: "read" }); } catch (e) {}
     }
     pollWordFile(true);
   });

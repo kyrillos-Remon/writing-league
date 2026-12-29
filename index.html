@@ -157,17 +157,19 @@
       <div class="card word-card" id="wordPanel">
         <h3>📄 الكتابة في وورد <span class="word-chip">Word</span></h3>
         <ol class="word-steps">
-          <li>نزّل الملف وافتحه في وورد واكتب فيه</li>
-          <li>احفظ في وورد بـ <kbd>Ctrl+S</kbd></li>
-          <li>اختر الملف هنا مرة واحدة</li>
+          <li>نزّل الملف وافتحه في وورد (لو ظهر Enable Editing دوسه) واكتب فيه</li>
+          <li>احفظ في وورد بـ <kbd>Ctrl+S</kbd> — العدّ بيتحرك عند الحفظ بس</li>
+          <li>اختر مجلد الملف (Downloads غالبًا) هنا مرة واحدة</li>
         </ol>
         <p class="word-status" id="wordFileStatus">لسه مخترتش ملف.</p>
         <p class="hint small" id="wordDiag"></p>
         <div class="word-actions">
           <button type="button" class="btn" id="downloadWordBtn">⬇️ ملف الوورد (.docx)</button>
-          <button type="button" class="btn primary" id="pickWordBtn">📂 اختر الملف وابدأ العدّ</button>
+          <button type="button" class="btn primary" id="pickWordBtn">📂 اختر مجلد ملف الوورد وابدأ العدّ</button>
           <button type="button" class="btn ghost" id="forceReadBtn" title="اقرأ الملف دلوقتي">🔄 اقرأ الملف</button>
         </div>
+        <div id="wordFileList" class="word-file-list" hidden></div>
+        <button type="button" class="link-btn small" id="pickFileDirectBtn">أو اختر الملف مباشرة</button>
         <p class="hint small" id="wordBrowserNote">وورد مباشر: Chrome أو Edge على الكمبيوتر.</p>
         <button type="button" class="link-btn" id="siteFallbackBtn">أو اكتب هنا في الموقع</button>
       </div>

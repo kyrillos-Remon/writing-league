@@ -256,4 +256,5 @@ footer{text-align:center;color:var(--muted);padding:1.4rem 1rem 2.2rem;font-size
 ::selection{background:rgba(15,118,110,.25)}
 button:focus-visible,a:focus-visible{outline:2px solid rgba(15,118,110,.55);outline-offset:2px}
 .word-status.error{background:#fdecea;border-color:#f0c4bf;color:#8b271d}
+.word-file-list{display:flex;flex-wrap:wrap;gap:.5rem;margin:.2rem 0 .7rem}
 @media(prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
