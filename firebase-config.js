@@ -1,14 +1,8 @@
-/* ============================================================
-   مفاتيح Firebase — املأ القيم دي عشان الحسابات والزامنة الحقيقية
-   بين الأجهزة تشتغل. لو سبتها فاضية زي ما هي، الموقع هيشتغل
-   في «وضع محلي» على الجهاز اللي بيفتح منه (للتجربة).
-   الخطوات بالعربي خطوة بخطوة موجودة في README.md
-   ============================================================ */
-window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
-};
+
+  apiKey: "AIzaSyCl80xQJFtiENoqgi2soNZQSB2hWmd1ZV4",
+  authDomain: "writers-league-c2e48.firebaseapp.com",
+  projectId: "writers-league-c2e48",
+  storageBucket: "writers-league-c2e48.firebasestorage.app",
+  messagingSenderId: "695790573976",
+  appId: "1:695790573976:web:abb064f085f37680e8b3ed",
+  measurementId: "G-N17V6PC9H0"
