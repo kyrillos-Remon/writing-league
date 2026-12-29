@@ -258,7 +258,8 @@
     if (code.indexOf("weak-password") >= 0) return "كلمة المرور ضعيفة. خليها 6 حروف على الأقل.";
     if (code.indexOf("too-many-requests") >= 0) return "محاولات كتير أوي. استنى دقيقة وجرّب تاني.";
     if (code.indexOf("network") >= 0 || code.indexOf("unavailable") >= 0) return "مفيش اتصال بالإنترنت. اتأكد من النت وجرّب تاني.";
-    return "حصلت مشكلة. جرّب تاني.";
+    if (code.indexOf("permission-denied") >= 0) return "مشكلة في صلاحيات قاعدة البيانات. اتأكد إن قواعد Firestore منشورة، وجرّب تاني.";
+    return "حصلت مشكلة (" + (code || "غير معروفة") + "). جرّب تاني ولو فضلت ابعت لنا الرسالة دي زي ما هي.";
   }
   async function initFirebase() {
     if (typeof firebase === "undefined") throw new Error("firebase-cdn-missing");
@@ -342,8 +343,8 @@
     var email = usernameEmail(username);
     var unameKey = normUser(username);
     if (isSignup) {
-      var existing = await fb.db.collection("usernames").doc(unameKey).get();
-      if (existing.exists) throw new Error("اسم المستخدم ده مستخدم قبل كده.");
+      // مهم: لا نقرأ Firestore قبل إنشاء الحساب، لأن القواعد ترفض أي زائر غير مسجل دخول.
+      // والبريد الداخلي المشتق من اسم المستخدم يضمن عدم تكرار الاسم (نفس الاسم = نفس البريد).
       var cred = await fb.auth.createUserWithEmailAndPassword(email, password);
       var uidv = cred.user.uid;
       var color = colorFor(username);
@@ -355,7 +356,16 @@
     }
     var cred2 = await fb.auth.signInWithEmailAndPassword(email, password);
     var snap = await fb.db.collection("users").doc(cred2.user.uid).get();
-    var p = snap.exists ? snap.data() : {};
+    if (!snap.exists) {
+      // حساب اتعمل من محاولة سابقة وانقطعت قبل حفظ البروفايل — نصلحه دلوقتي
+      var healColor = colorFor(username);
+      await fb.db.collection("users").doc(cred2.user.uid).set({
+        username: username.trim(), color: healColor, createdAt: Date.now()
+      });
+      await fb.db.collection("usernames").doc(unameKey).set({ uid: cred2.user.uid, username: username.trim() });
+      return { id: cred2.user.uid, username: username.trim(), color: healColor };
+    }
+    var p = snap.data();
     return { id: cred2.user.uid, username: p.username || username.trim(), color: p.color || colorFor(username) };
   }
 
