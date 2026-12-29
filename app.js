@@ -750,7 +750,7 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
   }
-  $("downloadWordBtn").addEventListener("click", async function () {
+  if ($("downloadWordBtn")) $("downloadWordBtn").addEventListener("click", async function () {
     if (!currentWork) return;
     var fresh = allWorks.find(function (x) { return x.id === currentWork.id; }) || currentWork;
     currentWork = fresh;
@@ -807,7 +807,7 @@
       }
     }
   }
-  $("pickWordBtn").addEventListener("click", async function () {
+  if ($("pickWordBtn")) $("pickWordBtn").addEventListener("click", async function () {
     if (!currentWork) return;
     if (!("showOpenFilePicker" in window)) {
       toast("المتصفح ده لا يدعم وضع الوورد — استخدم Chrome أو Edge، أو وضع الموقع البديل تحت.");
@@ -834,7 +834,7 @@
       if (!e || e.name !== "AbortError") toast("حصلت مشكلة في اختيار الملف. جرّب تاني.");
     }
   });
-  $("siteFallbackBtn").addEventListener("click", async function () {
+  if ($("siteFallbackBtn")) $("siteFallbackBtn").addEventListener("click", async function () {
     if (session && session.mode === "site") { $("siteEditorWrap").hidden = false; return; }
     if (session) await finalizeSession(false);
     startSiteSession();
