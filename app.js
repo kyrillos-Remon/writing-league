@@ -764,7 +764,7 @@
       workId: workId, mode: mode,
       wordsAdded: 0, activeSeconds: 0,
       lastWordCount: 0, running: true,
-      lastActivityAt: Date.now(), lastChangeAt: Date.now(),
+      lastActivityAt: Date.now(), lastChangeAt: Date.now(), lastCreditAt: Date.now(),
       pendingWords: 0, pendingSeconds: 0,
       lastCounting: null, heartbeatTick: 0, pollTimer: null
     };
@@ -789,6 +789,7 @@
     session.wordFileName = handle.name || "ملف الوورد";
     session.lastText = null;
     session.lastModified = 0;
+    session.lastSize = -1;
     session.lastSaveAt = 0;
     updatePauseBtn();
     showPage("editor");
@@ -872,35 +873,72 @@
       toast("اتنزّل نسخة نصية — افتحها في وورد واكتب فيها");
     }
   });
+  function decodeXmlEntities(s) {
+    return String(s)
+      .replace(/&#x([0-9a-fA-F]+);/g, function (_, h) { return String.fromCodePoint(parseInt(h, 16)); })
+      .replace(/&#(\d+);/g, function (_, d) { return String.fromCodePoint(parseInt(d, 10)); })
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  }
+  async function readDocxManually(file) {
+    if (typeof JSZip === "undefined") throw new Error("jszip-missing");
+    var zip = await JSZip.loadAsync(await file.arrayBuffer());
+    var xmlFile = zip.file("word/document.xml");
+    if (!xmlFile) throw new Error("document.xml missing");
+    var xml = await xmlFile.async("string");
+    var paras = xml.split(/<\/w:p\s*>/);
+    var out = paras.map(function (chunk) {
+      var texts = [], m, re = /<w:t[^>]*>([^<]*)<\/w:t>/g;
+      while ((m = re.exec(chunk)) !== null) texts.push(m[1]);
+      return decodeXmlEntities(texts.join(""));
+    });
+    return out.join("\n").trim();
+  }
   async function readWordFileText(file) {
     if (/\.docx$/i.test(file.name)) {
-      if (typeof mammoth === "undefined") throw new Error("mammoth-missing");
-      var buf = await file.arrayBuffer();
-      var res = await mammoth.extractRawText({ arrayBuffer: buf });
-      return res.value || "";
+      try {
+        if (typeof mammoth === "undefined") throw new Error("mammoth-missing");
+        var buf = await file.arrayBuffer();
+        var res = await mammoth.extractRawText({ arrayBuffer: buf });
+        return res.value || "";
+      } catch (e) {
+        return readDocxManually(file);
+      }
     }
     return await file.text();
   }
   async function pollWordFile(force) {
-    if (!session || session.mode !== "word" || !session.handle) return;
+    if (!session || session.mode !== "word" || !session.handle || session.polling) return;
+    session.polling = true;
     try {
       var file = await session.handle.getFile();
-      if (!force && session.lastText !== null && file.lastModified === session.lastModified) return;
+      var checkedAt = new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      var diag = $("wordDiag");
+      if (diag) {
+        diag.textContent = "الملف: " + file.name + " • آخر حفظ محفوظ فيه: " +
+          new Date(file.lastModified).toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) +
+          " • آخر فحص: " + checkedAt;
+      }
+      if (!force && session.lastText !== null && file.lastModified === session.lastModified && file.size === session.lastSize) return;
       var text = await readWordFileText(file);
       var wc = countWords(text);
+      var timeNow = checkedAt;
       if (session.lastText === null) {
         session.lastWordCount = wc; // أول قراءة: النص الموجود أساس، لا يُحتسب ككتابة جديدة
-        setWordStatus("📄 " + file.name + " — الملف اتعرف وفيه " + fmtNum(wc) + " كلمة. اكتب في وورد واحفظ (Ctrl+S).. العدّ شغال ✅", true);
-      } else if (wc > session.lastWordCount && session.running) {
-        var delta = wc - session.lastWordCount;
-        session.wordsAdded += delta;
-        session.pendingWords += delta;
+        setWordStatus("📄 " + file.name + " — " + fmtNum(wc) + " كلمة. اكتب واحفظ (Ctrl+S)", true);
+      } else {
+        if (wc > session.lastWordCount && session.running) {
+          var delta = wc - session.lastWordCount;
+          session.wordsAdded += delta;
+          session.pendingWords += delta;
+        }
+        setWordStatus("📄 " + file.name + " — " + fmtNum(wc) + " كلمة • آخر حفظ " + timeNow, true);
       }
       session.lastWordCount = wc;
       session.lastText = text;
       session.lastModified = file.lastModified;
+      session.lastSize = file.size;
       session.lastChangeAt = Date.now();
-      var timeNow = new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       setSaveStatus("📄 آخر حفظ مقروء من الوورد: " + timeNow);
       var now = Date.now();
       if (now - (session.lastSaveAt || 0) > 6000) {
@@ -913,6 +951,8 @@
     } catch (e) {
       var detail = (e && e.message) ? e.message : ((e && e.name) || "خطأ غير معروف");
       setWordStatus("⚠️ تعذرت قراءة الملف (" + detail + ") — تأكد إنه محفوظ، وجرّب «اقرأ الملف».", false);
+    } finally {
+      if (session) session.polling = false;
     }
   }
   if ($("pickWordBtn")) $("pickWordBtn").addEventListener("click", async function () {
@@ -937,13 +977,23 @@
       var handle = picked && picked[0];
       if (!handle) return;
       if (handle.requestPermission) { try { await handle.requestPermission({ mode: "read" }); } catch (e) {} }
+      if (handle.queryPermission) {
+        try {
+          var perm = await handle.queryPermission({ mode: "read" });
+          if (perm === "denied") { setWordStatus("⚠️ إذن قراءة الملف مرفوض. اختر الملف تاني ووافق على الإذن.", false); return; }
+        } catch (e) {}
+      }
       startWordSession(handle);
     } catch (e) {
       if (!e || e.name !== "AbortError") toast("حصلت مشكلة في اختيار الملف. جرّب تاني.");
     }
   });
-  if ($("forceReadBtn")) $("forceReadBtn").addEventListener("click", function () {
+  if ($("forceReadBtn")) $("forceReadBtn").addEventListener("click", async function () {
     if (!session || session.mode !== "word") { toast("اختر ملف الوورد الأول 📄"); return; }
+    // الكليك ده إيماءة من المستخدم، فهو الوقت المناسب لتجديد إذن القراءة لو ضاع
+    if (session.handle && session.handle.requestPermission) {
+      try { await session.handle.requestPermission({ mode: "read" }); } catch (e) {}
+    }
     pollWordFile(true);
   });
   if ($("siteFallbackBtn")) $("siteFallbackBtn").addEventListener("click", async function () {
@@ -1075,7 +1125,7 @@
     if (!session || !session.running) return false;
     if (session.mode === "word") {
       // في وضع الوورد العدّ يعتمد على حفظ الملف في وورد، مش على ظهور تبويب الموقع
-      return (Date.now() - session.lastChangeAt <= 45000);
+      return (Date.now() - session.lastChangeAt <= 90000);
     }
     return !document.hidden && (Date.now() - session.lastActivityAt <= IDLE_LIMIT_MS);
   }
@@ -1108,10 +1158,27 @@
   setInterval(function () {
     if (!session) return;
     var counting = isCounting();
-    if (counting) {
+    var nowMs = Date.now();
+    if (session.mode === "word") {
+      // التبويب ورا وورد بيتبطأ من كروم، فبنحسب بالوقت الحقيقي المنقضي مش بعدد التكات
+      if (counting) {
+        var credit = Math.min(120, Math.max(1, Math.round((nowMs - (session.lastCreditAt || nowMs)) / 1000)));
+        session.activeSeconds += credit;
+        session.pendingSeconds += credit;
+        session.heartbeatTick += credit;
+        if (session.pendingSeconds >= 10) flushPending();
+        if (session.heartbeatTick >= 20) {
+          session.heartbeatTick = 0;
+          var w = allWorks.find(function (x) { return x.id === session.workId; });
+          dbSetPresence({ writingNow: true, workId: session.workId, workTitle: w ? w.title : "", workType: w ? w.type : "" });
+        }
+      }
+      session.lastCreditAt = nowMs;
+    } else if (counting) {
       session.activeSeconds++;
       session.pendingSeconds++;
       session.heartbeatTick++;
+      session.lastCreditAt = nowMs;
       if (session.pendingSeconds >= 10) flushPending();
       if (session.heartbeatTick >= 20) {
         session.heartbeatTick = 0;
@@ -1131,7 +1198,11 @@
   }, 1000);
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && session) { scheduleSave(); }
+    if (!document.hidden && session && session.mode === "word") pollWordFile(true);
     updateTimerStatus();
+  });
+  window.addEventListener("focus", function () {
+    if (session && session.mode === "word") pollWordFile(true);
   });
   window.addEventListener("beforeunload", function () {
     if (!session) return;
