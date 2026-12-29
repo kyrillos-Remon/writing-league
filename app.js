@@ -141,7 +141,14 @@
   /* ---------------- طبقة البيانات (موحدة محلي/سحابي) ---------------- */
   function dbCreateWork(data) {
     if (MODE === "firebase") {
-      return fb.db.collection("works").add(data).then(function (ref) { return ref.id; });
+      // النص في مستند منفصل (worksContent) عشان قوائم الأعمال والترتيب تبقى خفيفة وسريعة
+      var meta = Object.assign({}, data);
+      delete meta.content;
+      meta.wordsNow = 0;
+      return fb.db.collection("works").add(meta).then(async function (ref) {
+        try { await fb.db.collection("worksContent").doc(ref.id).set({ content: "", updatedAt: Date.now() }); } catch (e) {}
+        return ref.id;
+      });
     }
     var d = localLoadData();
     var id = uid();
@@ -150,14 +157,36 @@
     return Promise.resolve(id);
   }
   function dbSaveWorkContent(workId, content) {
+    var wc = countWords(content);
     if (MODE === "firebase") {
-      return fb.db.collection("works").doc(workId)
-        .update({ content: content, updatedAt: Date.now() }).catch(function () {});
+      return fb.db.collection("worksContent").doc(workId)
+        .set({ content: content, updatedAt: Date.now() }, { merge: true })
+        .then(function () {
+          return fb.db.collection("works").doc(workId)
+            .update({ wordsNow: wc, updatedAt: Date.now() }).catch(function () {});
+        })
+        .catch(function () {
+          // لو قواعد worksContent لسه مش منشورة: احفظ في مستند العمل كاحتياطي
+          return fb.db.collection("works").doc(workId)
+            .update({ content: content, wordsNow: wc, updatedAt: Date.now() }).catch(function () {});
+        });
     }
     var d = localLoadData();
     var w = d.works.find(function (x) { return x.id === workId; });
-    if (w) { w.content = content; w.updatedAt = Date.now(); localSaveData(d); refreshLocalCaches(); }
+    if (w) { w.content = content; w.wordsNow = wc; w.updatedAt = Date.now(); localSaveData(d); refreshLocalCaches(); }
     return Promise.resolve();
+  }
+  async function dbLoadWorkContent(work) {
+    if (!work) return "";
+    if (MODE === "firebase") {
+      try {
+        var snap = await fb.db.collection("worksContent").doc(work.id).get();
+        if (snap.exists && typeof snap.data().content === "string" && snap.data().content) return snap.data().content;
+        if (snap.exists && typeof snap.data().content === "string" && !work.content) return snap.data().content;
+      } catch (e) {}
+      return work.content || "";
+    }
+    return work.content || "";
   }
   function dbAddDaily(words, seconds) {
     if (!words && !seconds) return Promise.resolve();
@@ -190,6 +219,7 @@
   }
   function dbDeleteWork(workId) {
     if (MODE === "firebase") {
+      fb.db.collection("worksContent").doc(workId).delete().catch(function () {});
       return fb.db.collection("works").doc(workId).delete();
     }
     var d = localLoadData();
@@ -244,13 +274,7 @@
   }
 
   /* ---------------- Firebase: البريد الداخلي من اسم المستخدم ---------------- */
-  function usernameEmail(username) {
-    var bytes = new TextEncoder().encode(String(username).trim().toLowerCase());
-    var bin = "";
-    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
-    var b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    return "u" + b64 + "@writers.league";
-  }
+  /* البريد الإلكتروني الحقيقي هو هوية حساب Firebase (عشان استعادة كلمة المرور توصل للإيميل) */
   function fbErrorMessage(err) {
     var code = (err && err.code) || "";
     if (code.indexOf("email-already-in-use") >= 0 || code.indexOf("credential-already") >= 0) return "اسم المستخدم ده مستخدم قبل كده. جرّب اسم تاني.";
@@ -291,10 +315,12 @@
     $("authTabLogin").classList.toggle("active", m === "login");
     $("authTabSignup").classList.toggle("active", m === "signup");
     $("authConfirmWrap").hidden = m !== "signup";
+    $("authEmailWrap").hidden = m !== "signup";
+    $("resetToggleBtn").hidden = m !== "login";
+    if (m === "login") $("resetBox").hidden = true;
+    $("authUserLabel").textContent = m === "signup" ? "اسم المستخدم" : "اسم المستخدم أو البريد الإلكتروني";
+    $("authUsername").placeholder = m === "signup" ? "مثال: kyrillos" : "الاسم أو الإيميل";
     $("authSubmitBtn").textContent = m === "signup" ? "اعمل الحساب وادخل" : "دخول";
-    $("authHint").textContent = m === "signup"
-      ? "اختار اسم مستخدم وباسورد، وحسابك هيتعمل فورًا."
-      : "معندكش حساب؟ دوّس «حساب جديد» واعمل واحد في ثواني.";
     hideAuthError();
   }
   function showAuthError(msg) {
@@ -339,52 +365,84 @@
     return { id: found.id, username: found.username, color: found.color };
   }
 
-  async function handleFirebaseAuth(username, password, isSignup) {
-    var email = usernameEmail(username);
-    var unameKey = normUser(username);
+  async function handleFirebaseAuth(identifier, password, isSignup, signupEmail) {
+    var unameKey = normUser(identifier);
     if (isSignup) {
-      // مهم: لا نقرأ Firestore قبل إنشاء الحساب، لأن القواعد ترفض أي زائر غير مسجل دخول.
-      // والبريد الداخلي المشتق من اسم المستخدم يضمن عدم تكرار الاسم (نفس الاسم = نفس البريد).
+      var username = String(identifier).trim();
+      var email = String(signupEmail || "").trim().toLowerCase();
+      // الحساب الأساسي بإيميل حقيقي عشان رسائل استعادة كلمة المرور توصل فعليًا
       var cred = await fb.auth.createUserWithEmailAndPassword(email, password);
       var uidv = cred.user.uid;
+      // دلوقتي مسجلين دخول، فنقدر نقرأ ونتأكد إن اسم المستخدم مش محجوز
+      var nameSnap = await fb.db.collection("usernames").doc(unameKey).get();
+      if (nameSnap.exists) {
+        try { await cred.user.delete(); } catch (e) {}
+        throw new Error("اسم المستخدم ده مستخدم قبل كده.");
+      }
       var color = colorFor(username);
-      await fb.db.collection("usernames").doc(unameKey).set({ uid: uidv, username: username.trim() });
+      await fb.db.collection("usernames").doc(unameKey).set({ uid: uidv, username: username, email: email });
       await fb.db.collection("users").doc(uidv).set({
-        username: username.trim(), color: color, createdAt: Date.now()
+        username: username, email: email, color: color, createdAt: Date.now()
       });
-      return { id: uidv, username: username.trim(), color: color };
+      return { id: uidv, username: username, color: color };
     }
-    var cred2 = await fb.auth.signInWithEmailAndPassword(email, password);
+    // دخول: المعرف ممكن يبقى الإيميل مباشرة أو اسم المستخدم (بنبحث عنه في خريطة الأسماء)
+    var loginEmail = String(identifier).trim().toLowerCase();
+    var lookupSnap = null;
+    if (loginEmail.indexOf("@") < 0) {
+      lookupSnap = await fb.db.collection("usernames").doc(unameKey).get()
+        .catch(function () { return null; });
+      if (!lookupSnap || !lookupSnap.exists) throw new Error("اسم المستخدم مش موجود. جرّب البريد الإلكتروني.");
+      loginEmail = String(lookupSnap.data().email || "").toLowerCase();
+      if (!loginEmail) throw new Error("الحساب ده من غير بريد مسجل. سجّل بالبريد الإلكتروني.");
+    }
+    var cred2 = await fb.auth.signInWithEmailAndPassword(loginEmail, password);
     var snap = await fb.db.collection("users").doc(cred2.user.uid).get();
     if (!snap.exists) {
-      // حساب اتعمل من محاولة سابقة وانقطعت قبل حفظ البروفايل — نصلحه دلوقتي
-      var healColor = colorFor(username);
+      // حساب انقطع إنشاؤه قبل حفظ البروفايل — نصلحه دلوقتي
+      var healName = identifier.indexOf("@") >= 0 ? loginEmail.split("@")[0] : String(identifier).trim();
+      var healColor = colorFor(healName);
       await fb.db.collection("users").doc(cred2.user.uid).set({
-        username: username.trim(), color: healColor, createdAt: Date.now()
+        username: healName, email: loginEmail, color: healColor, createdAt: Date.now()
       });
-      await fb.db.collection("usernames").doc(unameKey).set({ uid: cred2.user.uid, username: username.trim() });
-      return { id: cred2.user.uid, username: username.trim(), color: healColor };
+      if (identifier.indexOf("@") < 0) {
+        await fb.db.collection("usernames").doc(unameKey)
+          .set({ uid: cred2.user.uid, username: healName, email: loginEmail }).catch(function () {});
+      }
+      return { id: cred2.user.uid, username: healName, color: healColor };
     }
     var p = snap.data();
-    return { id: cred2.user.uid, username: p.username || username.trim(), color: p.color || colorFor(username) };
+    if (p.email && lookupSnap && lookupSnap.exists && !lookupSnap.data().email) {
+      fb.db.collection("usernames").doc(unameKey)
+        .set({ email: String(p.email).toLowerCase() }, { merge: true }).catch(function () {});
+    }
+    return { id: cred2.user.uid, username: p.username || identifier, color: p.color || colorFor(p.username || identifier) };
   }
+  function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || "").trim()); }
 
   $("authForm").addEventListener("submit", async function (e) {
     e.preventDefault();
     hideAuthError();
-    var username = $("authUsername").value.trim();
+    var identifier = $("authUsername").value.trim();
     var password = $("authPassword").value;
-    var uErr = validateUsername(username);
-    if (uErr) return showAuthError(uErr);
-    if (password.length < 6) return showAuthError("كلمة المرور لازم تكون 6 حروف على الأقل.");
     var isSignup = authMode === "signup";
-    if (isSignup && $("authPassword2").value !== password) return showAuthError("كلمتا المرور مش زي بعض.");
+    var signupEmail = "";
+    if (isSignup) {
+      var uErr = validateUsername(identifier);
+      if (uErr) return showAuthError(uErr);
+      signupEmail = $("authEmail").value.trim().toLowerCase();
+      if (!validEmail(signupEmail)) return showAuthError("اكتب بريدًا إلكترونيًا صحيحًا — هنبعت لك عليه استعادة كلمة المرور.");
+      if ($("authPassword2").value !== password) return showAuthError("كلمتا المرور مش زي بعض.");
+    } else if (!identifier) {
+      return showAuthError("اكتب اسم المستخدم أو البريد الإلكتروني.");
+    }
+    if (password.length < 6) return showAuthError("كلمة المرور لازم تكون 6 حروف على الأقل.");
     var btn = $("authSubmitBtn");
     btn.disabled = true; btn.textContent = "لحظة...";
     try {
       var user = MODE === "firebase"
-        ? await handleFirebaseAuth(username, password, isSignup)
-        : await handleLocalAuth(username, password, isSignup);
+        ? await handleFirebaseAuth(identifier, password, isSignup, signupEmail)
+        : await handleLocalAuth(identifier, password, isSignup);
       enterApp(user);
       toast(isSignup ? "أهلًا بيك في رابطة الكتّاب ✒️" : "أهلًا بعودتك يا " + user.username + " 👋");
     } catch (err) {
@@ -392,6 +450,41 @@
     } finally {
       btn.disabled = false;
       btn.textContent = isSignup ? "اعمل الحساب وادخل" : "دخول";
+    }
+  });
+
+  // إظهار / إخفاء كلمة المرور
+  document.querySelectorAll(".pass-toggle").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var input = $(btn.dataset.target);
+      if (!input) return;
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "🙈" : "👁️";
+      input.focus();
+    });
+  });
+  // استعادة كلمة المرور بالإيميل
+  if ($("resetToggleBtn")) $("resetToggleBtn").addEventListener("click", function () {
+    var box = $("resetBox");
+    box.hidden = !box.hidden;
+    if (!box.hidden) {
+      var idv = $("authUsername").value.trim();
+      if (idv.indexOf("@") >= 0) $("resetEmail").value = idv;
+      $("resetEmail").focus();
+    }
+  });
+  if ($("resetBtn")) $("resetBtn").addEventListener("click", async function () {
+    var msg = $("resetMsg");
+    var email = $("resetEmail").value.trim().toLowerCase();
+    if (!validEmail(email)) { msg.textContent = "اكتب بريدًا صحيحًا."; return; }
+    if (MODE !== "firebase" || !fb) { msg.textContent = "استعادة كلمة المرور بالإيميل متاحة في الوضع السحابي فقط."; return; }
+    msg.textContent = "بنبعت الرابط...";
+    try {
+      await fb.auth.sendPasswordResetEmail(email);
+      msg.textContent = "لو البريد مسجل عندنا، هتوصلك رسالة فيها رابط تغيير كلمة المرور.";
+    } catch (e) {
+      msg.textContent = fbErrorMessage(e);
     }
   });
 
@@ -471,13 +564,14 @@
   }
   function workCard(w, compact) {
     var t = typeByKey[w.type] || typeByKey.other;
+    var wordsNow = (w.wordsNow != null ? w.wordsNow : countWords(w.content));
     var card = document.createElement("article");
     card.className = "work-card";
     card.innerHTML =
       '<span class="badge">' + t.icon + " " + esc(t.name) + "</span>" +
       "<h3>" + esc(w.title) + "</h3>" +
       '<div class="work-meta">آخر تعديل: ' + fmtDate(w.updatedAt) + "</div>" +
-      '<div class="work-nums"><span>📄 <strong>' + fmtNum(countWords(w.content)) + " كلمة</strong></span>" +
+      '<div class="work-nums"><span>📄 <strong>' + fmtNum(wordsNow) + " كلمة</strong></span>" +
       "<span>⏱️ وقت كتابة: <strong>" + fmtDuration(w.totalActiveSeconds || 0) + "</strong></span></div>" +
       '<div class="work-actions"></div>';
     var actions = card.querySelector(".work-actions");
@@ -506,10 +600,9 @@
     if (!currentUser) return;
     $("welcomeTitle").textContent = "أهلًا، " + currentUser.username + " 👋";
     var live = liveNowUsers();
-    $("welcomeSub").textContent = "جاهز تكتب إيه النهاردة؟";
     var strip = $("liveStrip");
     if (!live.length) {
-      strip.textContent = "🟢 مفيش حد بيكتب دلوقتي — كن أول واحد تبدأ ✒️";
+      strip.textContent = "🟢 مفيش حد بيكتب دلوقتي";
     } else {
       strip.innerHTML = "🟢 <strong>" + live.length + "</strong> بيكتبوا دلوقتي: " +
         live.map(function (u) {
@@ -611,11 +704,12 @@
       esc(lastSummary.title) + "» في <strong>" + fmtDuration(lastSummary.seconds) +
       "</strong> — سرعتك " + fmtNum(speedPerMin(lastSummary.words, lastSummary.seconds)) + " كلمة/دقيقة. 🏆";
   }
-  function downloadText(w) {
+  async function downloadText(w) {
+    var content = await dbLoadWorkContent(w);
     var t = typeByKey[w.type] || typeByKey.other;
     var header = t.name + ": " + w.title + "\nالكاتب: " + (w.ownerName || "") +
-      " • " + fmtNum(countWords(w.content)) + " كلمة\n" + "=".repeat(40) + "\n\n";
-    var blob = new Blob([header + (w.content || "")], { type: "text/plain;charset=utf-8" });
+      " • " + fmtNum(countWords(content)) + " كلمة\n" + "=".repeat(40) + "\n\n";
+    var blob = new Blob([header + content], { type: "text/plain;charset=utf-8" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url; a.download = sanitizeFileName(w.title) + ".txt";
@@ -639,10 +733,12 @@
     if (session && session.workId === workId) { showPage("editor"); return; }
     if (session) await finalizeSession(false);
     currentWork = allWorks.find(function (x) { return x.id === workId; }) || w;
+    var loadedContent = await dbLoadWorkContent(currentWork);
+    currentWork = Object.assign({}, currentWork, { content: loadedContent });
     fillEditorHead(currentWork);
     $("siteEditorWrap").hidden = true;
-    $("editor").value = currentWork.content || "";
-    setWordStatus("لسه مخترتش ملف وورد — العدّ لسه واقف. نزّل الملف واكتب فيه، وبعدين اختاره هنا.");
+    $("editor").value = loadedContent || "";
+    setWordStatus("لسه مخترتش ملف وورد.");
     if (!("showOpenFilePicker" in window)) {
       $("wordBrowserNote").textContent = "⚠️ متصفحك الحالي لا يدعم وضع الوورد المباشر — استخدم Chrome أو Edge على الكمبيوتر، أو «الكتابة هنا على الموقع» تحت.";
       $("pickWordBtn").disabled = true;
@@ -657,7 +753,7 @@
     var t = typeByKey[work.type] || typeByKey.other;
     $("edType").textContent = t.icon + " " + t.name;
     $("edTitle").textContent = work.title;
-    $("edMeta").textContent = "بدأت العمل " + fmtDate(work.createdAt) + " • الكتابة في وورد (Word)";
+    $("edMeta").textContent = "منذ " + fmtDate(work.createdAt);
   }
   function setWordStatus(msg, live) {
     var el = $("wordFileStatus");
@@ -763,6 +859,8 @@
   if ($("downloadWordBtn")) $("downloadWordBtn").addEventListener("click", async function () {
     if (!currentWork) return;
     var fresh = allWorks.find(function (x) { return x.id === currentWork.id; }) || currentWork;
+    var loadedForDocx = await dbLoadWorkContent(fresh);
+    fresh = Object.assign({}, fresh, { content: loadedForDocx });
     currentWork = fresh;
     try {
       var blob = await buildDocxBlob(fresh);
@@ -784,11 +882,11 @@
     }
     return await file.text();
   }
-  async function pollWordFile() {
+  async function pollWordFile(force) {
     if (!session || session.mode !== "word" || !session.handle) return;
     try {
       var file = await session.handle.getFile();
-      if (session.lastText !== null && file.lastModified === session.lastModified) return;
+      if (!force && session.lastText !== null && file.lastModified === session.lastModified) return;
       var text = await readWordFileText(file);
       var wc = countWords(text);
       if (session.lastText === null) {
@@ -803,18 +901,19 @@
       session.lastText = text;
       session.lastModified = file.lastModified;
       session.lastChangeAt = Date.now();
+      var timeNow = new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      setSaveStatus("📄 آخر حفظ مقروء من الوورد: " + timeNow);
       var now = Date.now();
-      if (now - (session.lastSaveAt || 0) > 4000) {
+      if (now - (session.lastSaveAt || 0) > 6000) {
         session.lastSaveAt = now;
         await dbSaveWorkContent(session.workId, text);
         await flushPending();
-        setSaveStatus("💾 اتحفظ من ملف الوورد ✓ " + new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+        setSaveStatus("💾 اتحفظ ✓ " + timeNow);
       }
       updateStatsUI();
     } catch (e) {
-      if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) {
-        setWordStatus("⚠️ المتصفح منع قراءة الملف. اختر الملف تاني وادّي إذن القراءة.");
-      }
+      var detail = (e && e.message) ? e.message : ((e && e.name) || "خطأ غير معروف");
+      setWordStatus("⚠️ تعذرت قراءة الملف (" + detail + ") — تأكد إنه محفوظ، وجرّب «اقرأ الملف».", false);
     }
   }
   if ($("pickWordBtn")) $("pickWordBtn").addEventListener("click", async function () {
@@ -843,6 +942,10 @@
     } catch (e) {
       if (!e || e.name !== "AbortError") toast("حصلت مشكلة في اختيار الملف. جرّب تاني.");
     }
+  });
+  if ($("forceReadBtn")) $("forceReadBtn").addEventListener("click", function () {
+    if (!session || session.mode !== "word") { toast("اختر ملف الوورد الأول 📄"); return; }
+    pollWordFile(true);
   });
   if ($("siteFallbackBtn")) $("siteFallbackBtn").addEventListener("click", async function () {
     if (session && session.mode === "site") { $("siteEditorWrap").hidden = false; return; }
@@ -989,7 +1092,7 @@
       el.textContent = "⏸️ المؤقت متوقف يدويًا — الوقت مش بيتحسب لحد ما تدوس استئناف.";
     } else if (session.mode === "word" && !isCounting()) {
       el.className = "timer-status idle";
-      el.textContent = "⏸️ مفيش حفظ جديد من وورد من شوية فالوقت وقف — احفظ في وورد (Ctrl+S) وهيشتغل تاني فورًا.";
+      el.textContent = "⏸️ مفيش حفظ جديد من وورد — احفظ (Ctrl+S)";
     } else if (session.mode !== "word" && document.hidden) {
       el.className = "timer-status idle";
       el.textContent = "⏸️ الصفحة مش ظاهرة قدامك — المؤقت واقف لحد ما ترجع.";
@@ -1010,8 +1113,8 @@
       session.activeSeconds++;
       session.pendingSeconds++;
       session.heartbeatTick++;
-      if (session.pendingSeconds >= 5) flushPending();
-      if (session.heartbeatTick >= 12) {
+      if (session.pendingSeconds >= 10) flushPending();
+      if (session.heartbeatTick >= 20) {
         session.heartbeatTick = 0;
         var w = allWorks.find(function (x) { return x.id === session.workId; });
         dbSetPresence({ writingNow: true, workId: session.workId, workTitle: w ? w.title : "", workType: w ? w.type : "" });
@@ -1101,9 +1204,9 @@
   }
   function periodLabel(range) {
     var today = dateKey();
-    if (range === "today") return "ترتيب النهاردة — " + fmtDate(Date.now());
-    if (range === "month") return "ترتيب الشهر ده (" + today.slice(0, 7) + ")";
-    return "ترتيب السنة دي (" + today.slice(0, 4) + ") — الحصيلة الكبيرة في آخر السنة 🥇";
+    if (range === "today") return fmtDate(Date.now());
+    if (range === "month") return "الشهر ده";
+    return "السنة دي 🥇";
   }
   function aggregate(range) {
     var map = new Map();
@@ -1168,13 +1271,14 @@
     if (!currentUser) return;
     $("sessionUser").textContent = "@" + currentUser.username;
     $("liveCount").textContent = liveNowUsers().length;
-    renderTypeChips();
-    renderHome();
-    renderMyWorks();
-    renderLastSummary();
-    renderPeople();
-    renderRankings();
-    updateStatsUI();
+    // سرعة: نرسم الصفحة الظاهرة بس، والباقي بيتحدث أول ما تتنقل له
+    var activeEl = document.querySelector(".page.active");
+    var active = activeEl ? activeEl.id : "page-home";
+    if (active === "page-editor") { updateStatsUI(); return; }
+    if (active === "page-myworks") { renderMyWorks(); renderLastSummary(); }
+    else if (active === "page-people") { renderPeople(); }
+    else if (active === "page-rankings") { renderRankings(); }
+    else { renderTypeChips(); renderHome(); }
   }
 
   /* ---------------- بداية ---------------- */
@@ -1183,14 +1287,14 @@
     renderTypeChips();
     var banner = $("modeBanner");
     if (MODE === "firebase") {
-      banner.textContent = "☁️ الوضع السحابي شغال — حساباتكم وترتيبكم هيتزامن بين الأجهزة تلقائيًا.";
+      banner.textContent = "☁️ وضع سحابي — متزامن بين الأجهزة";
       try {
         var restored = await initFirebase();
         if (restored) { await enterApp(restored); return; }
         if (fb && !fb.auth.currentUser) { /* لسه على شاشة الدخول */ }
       } catch (e) {
         MODE = "local";
-        banner.textContent = "⚠️ تعذر الاتصال بخدمة Firebase (تأكد من المفاتيح والإنترنت) — اشتغلنا بالوضع المحلي مؤقتًا.";
+        banner.textContent = "⚠️ تعذر الاتصال بالسحابة — وضع محلي مؤقتًا.";
       }
       if (MODE === "firebase" && fb) {
         fb.auth.onAuthStateChanged(async function (user) {
@@ -1204,7 +1308,7 @@
         });
       }
     } else {
-      banner.textContent = "🧪 وضع محلي تجريبي على الجهاز ده — للزامنة الحقيقية بين الأجهزة فعّل الخطوات اللي تحت (Firebase مجاني).";
+      banner.textContent = "🧪 وضع محلي — البيانات على هذا الجهاز فقط";
       var savedId = null;
       try { savedId = JSON.parse(localStorage.getItem(LS_SESSION) || "null"); } catch (e) {}
       if (savedId) {

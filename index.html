@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>رابطة الكتّاب | اكتب في وورد.. وشارك أصحابك الترتيب</title>
-<meta name="description" content="اكتب روايتك ومسرحيتك وأفلامك في وورد مع أصحابك بحسابك الخاص، وتابع مين بيكتب دلوقتي والترتيب النهارده والشهر والسنة.">
+<meta name="description" content="اكتب في وورد مع أصحابك بحسابك الخاص، وتابع مين بيكتب دلوقتي والترتيب النهارده والشهر والسنة.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✒️</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
@@ -12,18 +12,17 @@
 </head>
 <body>
 
-<!-- ============ شاشة الدخول / الحساب ============ -->
+<!-- ============ الدخول / حساب جديد ============ -->
 <div id="authScreen">
   <div class="auth-shell">
     <aside class="auth-branding">
       <div class="brand-mark">✒️</div>
       <h1>رابطة الكتّاب</h1>
-      <p class="brand-tag">اكتب في وورد، وخلي أصحابك يتابعوك.. والترتيب بينكم يبان نهارده والشهر والسنة.</p>
+      <p class="brand-tag">اكتب في وورد.. ونافس أصحابك في الترتيب.</p>
       <ul class="brand-feats">
-        <li>حساب وباسورد لكل واحد فيكم</li>
-        <li>الكتابة في Microsoft Word — ملف `.docx` حقيقي</li>
-        <li>عدّ كلمات ووقت كتابة لحظة بلحظة</li>
-        <li>مين بيكتب دلوقتي وفي أنهي عمل؟</li>
+        <li>حساب لكل واحد فيكم</li>
+        <li>الكتابة في وورد بملف حقيقي</li>
+        <li>مين بيكتب دلوقتي؟</li>
         <li>ترتيب النهارده والشهر والسنة</li>
       </ul>
     </aside>
@@ -35,20 +34,37 @@
           <button type="button" id="authTabSignup">حساب جديد</button>
         </div>
         <form id="authForm" autocomplete="off">
-          <label class="f-label" for="authUsername">اسم المستخدم</label>
-          <input type="text" id="authUsername" placeholder="مثال: kyrillos" maxlength="24">
+          <label class="f-label" for="authUsername" id="authUserLabel">اسم المستخدم أو البريد الإلكتروني</label>
+          <input type="text" id="authUsername" placeholder="الاسم أو الإيميل" maxlength="60">
+          <div id="authEmailWrap" hidden>
+            <label class="f-label" for="authEmail">البريد الإلكتروني (لاستعادة كلمة المرور)</label>
+            <input type="email" id="authEmail" placeholder="example@mail.com" maxlength="80" dir="ltr">
+          </div>
           <label class="f-label" for="authPassword">كلمة المرور</label>
-          <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64">
+          <div class="pass-wrap">
+            <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64">
+            <button type="button" class="pass-toggle" data-target="authPassword" aria-label="إظهار كلمة المرور" title="إظهار / إخفاء">👁️</button>
+          </div>
           <div id="authConfirmWrap" hidden>
             <label class="f-label" for="authPassword2">تأكيد كلمة المرور</label>
-            <input type="password" id="authPassword2" placeholder="اكتب الباسورد تاني" maxlength="64">
+            <div class="pass-wrap">
+              <input type="password" id="authPassword2" placeholder="اكتبها تاني" maxlength="64">
+              <button type="button" class="pass-toggle" data-target="authPassword2" aria-label="إظهار كلمة المرور" title="إظهار / إخفاء">👁️</button>
+            </div>
           </div>
           <p class="error" id="authError" role="alert" hidden></p>
           <button type="submit" class="btn primary full" id="authSubmitBtn">دخول</button>
         </form>
-        <p class="hint small center" id="authHint">معندكش حساب؟ دوّس «حساب جديد» واعمل واحد في ثواني.</p>
+
+        <div id="resetBox" hidden>
+          <label class="f-label" for="resetEmail">إيميلك المسجل</label>
+          <input type="email" id="resetEmail" placeholder="example@mail.com" maxlength="80" dir="ltr">
+          <button type="button" class="btn full" id="resetBtn">ابعت رابط الاستعادة</button>
+          <p class="hint small" id="resetMsg"></p>
+        </div>
+        <button type="button" class="link-btn reset-link" id="resetToggleBtn">نسيت كلمة المرور؟</button>
+        <p class="mode-banner" id="modeBanner"></p>
       </div>
-      <p class="mode-banner" id="modeBanner"></p>
     </div>
   </div>
 </div>
@@ -65,7 +81,7 @@
         <button type="button" data-page="rankings">الترتيب</button>
       </nav>
       <div class="top-actions">
-        <button type="button" class="live-pill" id="livePill" title="شوف مين بيكتب دلوقتي">
+        <button type="button" class="live-pill" id="livePill" title="الأشخاص">
           <span class="live-dot"></span><span id="liveCount">0</span> بيكتبوا دلوقتي
         </button>
         <span class="user-chip" id="sessionUser"></span>
@@ -81,7 +97,6 @@
       <div class="hero">
         <div class="hero-text">
           <h2 id="welcomeTitle"></h2>
-          <p class="hero-sub" id="welcomeSub"></p>
           <div id="liveStrip" class="live-strip"></div>
         </div>
         <div class="hero-mark">✒️</div>
@@ -91,21 +106,19 @@
         <button type="button" class="choice-card" id="goNewBtn">
           <span class="choice-icon new">✍️</span>
           <span class="choice-title">بدء كتابة جديدة</span>
-          <span class="choice-sub">اختار نوع العمل واسمه.. وملف الوورد هيتجهز لك</span>
         </button>
         <button type="button" class="choice-card" id="goWorksBtn">
           <span class="choice-icon continue">📚</span>
           <span class="choice-title">أكمّل اللي بدأته</span>
-          <span class="choice-sub">كل أعمالك في مكان واحد</span>
         </button>
       </div>
 
       <div class="card" id="newWorkCard" hidden>
-        <h3>✍️ كتابة جديدة — حاجتين بس</h3>
+        <h3>كتابة جديدة</h3>
         <label class="f-label">نوع العمل</label>
         <div id="typeChips" class="type-chips"></div>
         <label class="f-label" for="workTitle">اسم العمل</label>
-        <input type="text" id="workTitle" placeholder="اكتب اسم العمل هنا..." maxlength="80" autocomplete="off">
+        <input type="text" id="workTitle" placeholder="اسم العمل" maxlength="80" autocomplete="off">
         <p class="error" id="newWorkError" role="alert" hidden></p>
         <div class="form-actions">
           <button type="button" class="btn ghost" id="cancelNewBtn">إلغاء</button>
@@ -117,14 +130,14 @@
 
       <div class="section-row">
         <h3>آخر أعمالك</h3>
-        <button type="button" class="link-btn" id="seeAllWorksBtn">شوف كل أعمالي ←</button>
+        <button type="button" class="link-btn" id="seeAllWorksBtn">الكل ←</button>
       </div>
       <div id="latestWorks" class="cards-grid"></div>
     </section>
 
-    <!-- الكتابة (وورد) -->
+    <!-- الكتابة في وورد -->
     <section id="page-editor" class="page">
-      <button type="button" class="btn ghost small" id="backFromEditorBtn">← رجوع لأعمالي</button>
+      <button type="button" class="btn ghost small" id="backFromEditorBtn">← أعمالي</button>
       <div class="editor-head">
         <div>
           <span class="badge" id="edType"></span>
@@ -132,41 +145,41 @@
           <p class="hint" id="edMeta"></p>
         </div>
         <div class="editor-actions">
-          <button type="button" class="btn" id="pauseBtn">⏸️ إيقاف مؤقت</button>
-          <button type="button" class="btn danger" id="endBtn">🏁 إنهاء الجلسة</button>
+          <button type="button" class="btn" id="pauseBtn">⏸️ إيقاف</button>
+          <button type="button" class="btn danger" id="endBtn">🏁 إنهاء</button>
         </div>
       </div>
 
       <div class="card word-card" id="wordPanel">
-        <h3>📄 الكتابة في وورد <span class="word-chip">Microsoft Word</span></h3>
-        <p class="hint">الموقع مش هو اللي هتكتب فيه — نزّل ملف العمل واكتب في وورد براحتك، والموقع هيعدّ كلماتك ووقتك من الملف أول ما تحفظه (`Ctrl+S`). سيب تبويب الموقع مفتوح ورا نافذة الوورد.</p>
+        <h3>📄 الكتابة في وورد <span class="word-chip">Word</span></h3>
         <ol class="word-steps">
-          <li><strong>نزّل ملف الوورد</strong> وافتحه في Microsoft Word</li>
-          <li><strong>اكتب واحفظ</strong> في وورد بـ <kbd>Ctrl+S</kbd> كل شوية</li>
-          <li><strong>اختر ملف الوورد هنا</strong> مرة واحدة، والعدّ هيشتغل لوحده</li>
+          <li>نزّل الملف وافتحه في وورد واكتب فيه</li>
+          <li>احفظ في وورد بـ <kbd>Ctrl+S</kbd></li>
+          <li>اختر الملف هنا مرة واحدة</li>
         </ol>
-        <p class="word-status" id="wordFileStatus">لسه مخترتش ملف وورد — العدّ لسه واقف.</p>
+        <p class="word-status" id="wordFileStatus">لسه مخترتش ملف.</p>
         <div class="word-actions">
-          <button type="button" class="btn" id="downloadWordBtn">⬇️ نزّل ملف الوورد (.docx)</button>
-          <button type="button" class="btn primary" id="pickWordBtn">📂 اختر ملف الوورد وابدأ العدّ</button>
+          <button type="button" class="btn" id="downloadWordBtn">⬇️ ملف الوورد (.docx)</button>
+          <button type="button" class="btn primary" id="pickWordBtn">📂 اختر الملف وابدأ العدّ</button>
+          <button type="button" class="btn ghost" id="forceReadBtn" title="اقرأ الملف دلوقتي">🔄 اقرأ الملف</button>
         </div>
-        <p class="hint small" id="wordBrowserNote">وضع الوورد محتاج متصفح Chrome أو Edge على الكمبيوتر. لو بتستخدم موبايل أو متصفح تاني، استخدم البديل تحت.</p>
-        <button type="button" class="link-btn" id="siteFallbackBtn">أو اكتب هنا على الموقع (بديل) ←</button>
+        <p class="hint small" id="wordBrowserNote">وورد مباشر: Chrome أو Edge على الكمبيوتر.</p>
+        <button type="button" class="link-btn" id="siteFallbackBtn">أو اكتب هنا في الموقع</button>
       </div>
 
       <div class="stat-pills">
         <div class="pill"><span>⏱️ وقت الجلسة</span><strong id="edTime">00:00:00</strong></div>
         <div class="pill"><span>📝 كلمات الجلسة</span><strong id="edSessionWords">0</strong></div>
-        <div class="pill"><span>📄 كلمات النص دلوقتي</span><strong id="edDocWords">0</strong></div>
+        <div class="pill"><span>📄 كلمات النص</span><strong id="edDocWords">0</strong></div>
         <div class="pill"><span>🏃 سرعتك /دقيقة</span><strong id="edSpeed">0</strong></div>
         <div class="pill"><span>🏆 إجمالي وقت العمل</span><strong id="edTotalTime">0 د</strong></div>
       </div>
       <p class="timer-status" id="timerStatus"></p>
+      <p class="save-line"><span id="saveStatus"></span></p>
 
       <div id="siteEditorWrap" hidden>
-        <label class="sr-only" for="editor">نص العمل (وضع الموقع البديل)</label>
-        <textarea id="editor" placeholder="اكتب هنا... كل كلمة بتتعد، والوقت بيتحسب طول ما أنت بتكتب."></textarea>
-        <p class="save-line"><span id="saveStatus">💾 الحفظ التلقائي شغال</span></p>
+        <label class="sr-only" for="editor">نص العمل</label>
+        <textarea id="editor" placeholder="اكتب هنا..."></textarea>
       </div>
     </section>
 
@@ -174,7 +187,7 @@
     <section id="page-myworks" class="page">
       <div class="section-row">
         <h2>📚 أعمالي</h2>
-        <button type="button" class="btn primary" id="myWorksNewBtn">✍️ بدء كتابة جديدة</button>
+        <button type="button" class="btn primary" id="myWorksNewBtn">✍️ عمل جديد</button>
       </div>
       <div class="card summary-card" id="lastSessionCard" hidden></div>
       <div id="myWorksList" class="cards-grid"></div>
@@ -182,7 +195,7 @@
 
     <!-- الأشخاص -->
     <section id="page-people" class="page">
-      <h2>👥 الأشخاص اللي معايا</h2>
+      <h2>👥 الأشخاص</h2>
       <p class="hint" id="peopleLiveSummary"></p>
       <div id="peopleList"></div>
     </section>
@@ -192,16 +205,15 @@
       <h2>🏆 الترتيب</h2>
       <div class="segmented" id="rankTabs">
         <button type="button" data-range="today">النهارده</button>
-        <button type="button" data-range="month" class="active">الشهر ده</button>
-        <button type="button" data-range="year">السنة دي</button>
+        <button type="button" data-range="month" class="active">الشهر</button>
+        <button type="button" data-range="year">السنة</button>
       </div>
       <p class="hint" id="rankPeriodLabel"></p>
       <div id="rankList"></div>
-      <p class="hint small">الترتيب بالكلمات المكتوبة، والتعادل يُحسم بالوقت. الوقت والسرعة ظاهرين جنب كل اسم.</p>
     </section>
 
   </main>
-  <footer>✒️ رابطة الكتّاب — اكتب في وورد.. وخلي كلماتك تتكلم.</footer>
+  <footer>✒️ رابطة الكتّاب</footer>
 </div>
 
 <div id="toast" class="toast" hidden></div>
