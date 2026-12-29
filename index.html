@@ -3,53 +3,53 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>رابطة الكتّاب | اكتب.. وشارك أصحابك الترتيب</title>
-<meta name="description" content="اكتب روايتك ومسرحيتك وأفلامك مع أصحابك، واتابع مين بيكتب دلوقتي والترتيب النهاردة والشهر والسنة. بحسابك الخاص.">
+<title>رابطة الكتّاب | اكتب في وورد.. وشارك أصحابك الترتيب</title>
+<meta name="description" content="اكتب روايتك ومسرحيتك وأفلامك في وورد مع أصحابك بحسابك الخاص، وتابع مين بيكتب دلوقتي والترتيب النهارده والشهر والسنة.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✒️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
 <!-- ============ شاشة الدخول / الحساب ============ -->
 <div id="authScreen">
-  <div class="auth-wrap">
-    <div class="auth-brand">
-      <span class="auth-icon">✒️</span>
+  <div class="auth-shell">
+    <aside class="auth-branding">
+      <div class="brand-mark">✒️</div>
       <h1>رابطة الكتّاب</h1>
-      <p>اكتب عملك، وتابع أصحابك وهم بيكتبوا.. والترتيب بينكم نهارده والشهر والسنة</p>
-    </div>
+      <p class="brand-tag">اكتب في وورد، وخلي أصحابك يتابعوك.. والترتيب بينكم يبان نهارده والشهر والسنة.</p>
+      <ul class="brand-feats">
+        <li>حساب وباسورد لكل واحد فيكم</li>
+        <li>الكتابة في Microsoft Word — ملف `.docx` حقيقي</li>
+        <li>عدّ كلمات ووقت كتابة لحظة بلحظة</li>
+        <li>مين بيكتب دلوقتي وفي أنهي عمل؟</li>
+        <li>ترتيب النهارده والشهر والسنة</li>
+      </ul>
+    </aside>
 
-    <div class="auth-card">
-      <div class="auth-tabs">
-        <button type="button" id="authTabLogin" class="active">دخول</button>
-        <button type="button" id="authTabSignup">حساب جديد</button>
-      </div>
-      <form id="authForm" autocomplete="off">
-        <label class="f-label" for="authUsername">اسم المستخدم</label>
-        <input type="text" id="authUsername" placeholder="مثال: kyrillos" maxlength="24">
-        <label class="f-label" for="authPassword">كلمة المرور</label>
-        <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64">
-        <div id="authConfirmWrap" hidden>
-          <label class="f-label" for="authPassword2">تأكيد كلمة المرور</label>
-          <input type="password" id="authPassword2" placeholder="اكتب الباسورد تاني" maxlength="64">
+    <div class="auth-form-side">
+      <div class="auth-card">
+        <div class="auth-tabs">
+          <button type="button" id="authTabLogin" class="active">دخول</button>
+          <button type="button" id="authTabSignup">حساب جديد</button>
         </div>
-        <p class="error" id="authError" role="alert" hidden></p>
-        <button type="submit" class="btn primary full" id="authSubmitBtn">دخول</button>
-      </form>
-      <p class="hint small center" id="authHint">معندكش حساب؟ دوّس «حساب جديد» واعمل واحد في ثواني.</p>
+        <form id="authForm" autocomplete="off">
+          <label class="f-label" for="authUsername">اسم المستخدم</label>
+          <input type="text" id="authUsername" placeholder="مثال: kyrillos" maxlength="24">
+          <label class="f-label" for="authPassword">كلمة المرور</label>
+          <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64">
+          <div id="authConfirmWrap" hidden>
+            <label class="f-label" for="authPassword2">تأكيد كلمة المرور</label>
+            <input type="password" id="authPassword2" placeholder="اكتب الباسورد تاني" maxlength="64">
+          </div>
+          <p class="error" id="authError" role="alert" hidden></p>
+          <button type="submit" class="btn primary full" id="authSubmitBtn">دخول</button>
+        </form>
+        <p class="hint small center" id="authHint">معندكش حساب؟ دوّس «حساب جديد» واعمل واحد في ثواني.</p>
+      </div>
+      <p class="mode-banner" id="modeBanner"></p>
     </div>
-
-    <p class="mode-banner" id="modeBanner"></p>
-    <details class="firebase-help" id="firebaseHelp">
-      <summary>🔧 خطوات تشغيل الحسابات والزامنة الحقيقية بين الأجهزة (Firebase مجاني)</summary>
-      <ol>
-        <li>ادخل <b>console.firebase.google.com</b> واعمل مشروع جديد (مثلًا <i>writers-league</i>) — الخطة المجانية Spark تكفي.</li>
-        <li>من المشروع: <b>Authentication ← Sign-in method ← Email/Password ← فعّله</b>.</li>
-        <li>من <b>Firestore Database ← Create database</b> (Production) والصق قواعد الأمان اللي في ملف <code>firestore.rules</code> في تبويب Rules ثم Publish.</li>
-        <li>من <b>Project settings ← Your apps ← Web (‏&lt;/&gt;)</b> سجّل تطبيق وانسخ الـ <code>firebaseConfig</code>.</li>
-        <li>الصق القيم دي في ملف <code>firebase-config.js</code> هنا، ارفع الملف المحدّث على GitHub (Upload files) — وخلاص، الحسابات والترتيب والحضور المباشر هتشتغل بين الأجهزة كلها.</li>
-      </ol>
-      <p class="hint small">لحد ما تضيف مفاتيح Firebase، الموقع بيشتغل في «وضع محلي»: حساباتك وبياناتك بتتحفظ على الجهاز اللي بتفتح منه (للتجربة والكتابة فورًا).</p>
-    </details>
   </div>
 </div>
 
@@ -69,7 +69,7 @@
           <span class="live-dot"></span><span id="liveCount">0</span> بيكتبوا دلوقتي
         </button>
         <span class="user-chip" id="sessionUser"></span>
-        <button type="button" class="btn ghost small" id="logoutBtn">خروج</button>
+        <button type="button" class="btn ghost-light small" id="logoutBtn">خروج</button>
       </div>
     </div>
   </header>
@@ -79,16 +79,19 @@
     <!-- الرئيسية -->
     <section id="page-home" class="page active">
       <div class="hero">
-        <h2 id="welcomeTitle"></h2>
-        <p class="hero-sub" id="welcomeSub"></p>
-        <div id="liveStrip" class="live-strip"></div>
+        <div class="hero-text">
+          <h2 id="welcomeTitle"></h2>
+          <p class="hero-sub" id="welcomeSub"></p>
+          <div id="liveStrip" class="live-strip"></div>
+        </div>
+        <div class="hero-mark">✒️</div>
       </div>
 
       <div class="choice-grid">
         <button type="button" class="choice-card" id="goNewBtn">
           <span class="choice-icon new">✍️</span>
           <span class="choice-title">بدء كتابة جديدة</span>
-          <span class="choice-sub">اختار نوع العمل واسمه.. وابدأ على طول</span>
+          <span class="choice-sub">اختار نوع العمل واسمه.. وملف الوورد هيتجهز لك</span>
         </button>
         <button type="button" class="choice-card" id="goWorksBtn">
           <span class="choice-icon continue">📚</span>
@@ -119,7 +122,7 @@
       <div id="latestWorks" class="cards-grid"></div>
     </section>
 
-    <!-- المحرر -->
+    <!-- الكتابة (وورد) -->
     <section id="page-editor" class="page">
       <button type="button" class="btn ghost small" id="backFromEditorBtn">← رجوع لأعمالي</button>
       <div class="editor-head">
@@ -133,6 +136,24 @@
           <button type="button" class="btn danger" id="endBtn">🏁 إنهاء الجلسة</button>
         </div>
       </div>
+
+      <div class="card word-card" id="wordPanel">
+        <h3>📄 الكتابة في وورد <span class="word-chip">Microsoft Word</span></h3>
+        <p class="hint">الموقع مش هو اللي هتكتب فيه — نزّل ملف العمل واكتب في وورد براحتك، والموقع هيعدّ كلماتك ووقتك من الملف أول ما تحفظه (`Ctrl+S`). سيب تبويب الموقع مفتوح ورا نافذة الوورد.</p>
+        <ol class="word-steps">
+          <li><strong>نزّل ملف الوورد</strong> وافتحه في Microsoft Word</li>
+          <li><strong>اكتب واحفظ</strong> في وورد بـ <kbd>Ctrl+S</kbd> كل شوية</li>
+          <li><strong>اختر ملف الوورد هنا</strong> مرة واحدة، والعدّ هيشتغل لوحده</li>
+        </ol>
+        <p class="word-status" id="wordFileStatus">لسه مخترتش ملف وورد — العدّ لسه واقف.</p>
+        <div class="word-actions">
+          <button type="button" class="btn" id="downloadWordBtn">⬇️ نزّل ملف الوورد (.docx)</button>
+          <button type="button" class="btn primary" id="pickWordBtn">📂 اختر ملف الوورد وابدأ العدّ</button>
+        </div>
+        <p class="hint small" id="wordBrowserNote">وضع الوورد محتاج متصفح Chrome أو Edge على الكمبيوتر. لو بتستخدم موبايل أو متصفح تاني، استخدم البديل تحت.</p>
+        <button type="button" class="link-btn" id="siteFallbackBtn">أو اكتب هنا على الموقع (بديل) ←</button>
+      </div>
+
       <div class="stat-pills">
         <div class="pill"><span>⏱️ وقت الجلسة</span><strong id="edTime">00:00:00</strong></div>
         <div class="pill"><span>📝 كلمات الجلسة</span><strong id="edSessionWords">0</strong></div>
@@ -141,9 +162,12 @@
         <div class="pill"><span>🏆 إجمالي وقت العمل</span><strong id="edTotalTime">0 د</strong></div>
       </div>
       <p class="timer-status" id="timerStatus"></p>
-      <label class="sr-only" for="editor">نص العمل</label>
-      <textarea id="editor" placeholder="اكتب هنا... كل كلمة بتتعد، والوقت بيتحسب طول ما أنت بتكتب."></textarea>
-      <p class="save-line"><span id="saveStatus">💾 الحفظ التلقائي شغال</span></p>
+
+      <div id="siteEditorWrap" hidden>
+        <label class="sr-only" for="editor">نص العمل (وضع الموقع البديل)</label>
+        <textarea id="editor" placeholder="اكتب هنا... كل كلمة بتتعد، والوقت بيتحسب طول ما أنت بتكتب."></textarea>
+        <p class="save-line"><span id="saveStatus">💾 الحفظ التلقائي شغال</span></p>
+      </div>
     </section>
 
     <!-- أعمالي -->
@@ -177,7 +201,7 @@
     </section>
 
   </main>
-  <footer>✒️ رابطة الكتّاب — اكتب كل يوم، وخلي كلماتك تتكلم.</footer>
+  <footer>✒️ رابطة الكتّاب — اكتب في وورد.. وخلي كلماتك تتكلم.</footer>
 </div>
 
 <div id="toast" class="toast" hidden></div>
@@ -185,6 +209,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body>

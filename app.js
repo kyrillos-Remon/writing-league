@@ -113,7 +113,8 @@
   var selectedTypeKey = "novel";
   var authMode = "login";
   var rankRange = "month";
-  var session = null;        // جلسة الكتابة الحالية
+  var session = null;        // جلسة الكتابة الحالية (mode: "word" | "site")
+  var currentWork = null;    // العمل المفتوح في صفحة الكتابة حاليًا
   var lastSummary = null;
 
   /* ---------------- تخزين محلي (الوضع التجريبي) ---------------- */
@@ -210,6 +211,9 @@
     var d = localLoadData();
     d.presence[currentUser.id] = payload;
     localSaveData(d); refreshLocalCaches();
+    $("liveCount").textContent = liveNowUsers().length;
+    if ($("page-people").classList.contains("active")) renderPeople();
+    if ($("page-home").classList.contains("active") && !session) renderHome();
     return Promise.resolve();
   }
 
@@ -619,41 +623,228 @@
   }
 
   /* ---------------- المحرر ---------------- */
-  function openWork(workId) {
+  async function openWork(workId) {
     var w = allWorks.find(function (x) { return x.id === workId; });
     if (!w) { toast("العمل مش موجود. حدّث الصفحة وجرّب تاني."); return; }
-    if (session && session.workId === workId) { showPage("editor"); $("editor").focus(); return; }
-    finalizeSession(false).then(function () { startSession(w); });
+    if (session && session.workId === workId) { showPage("editor"); return; }
+    if (session) await finalizeSession(false);
+    currentWork = allWorks.find(function (x) { return x.id === workId; }) || w;
+    fillEditorHead(currentWork);
+    $("siteEditorWrap").hidden = true;
+    $("editor").value = currentWork.content || "";
+    setWordStatus("لسه مخترتش ملف وورد — العدّ لسه واقف. نزّل الملف واكتب فيه، وبعدين اختاره هنا.");
+    if (!("showOpenFilePicker" in window)) {
+      $("wordBrowserNote").textContent = "⚠️ متصفحك الحالي لا يدعم وضع الوورد المباشر — استخدم Chrome أو Edge على الكمبيوتر، أو «الكتابة هنا على الموقع» تحت.";
+      $("pickWordBtn").disabled = true;
+    } else {
+      $("pickWordBtn").disabled = false;
+    }
+    updatePauseBtn();
+    showPage("editor");
+    updateStatsUI();
   }
-  function startSession(work) {
-    session = {
-      workId: work.id,
-      wordsAdded: 0,
-      activeSeconds: 0,
-      lastWordCount: countWords(work.content),
-      running: true,
-      lastActivityAt: Date.now(),
-      pendingWords: 0,
-      pendingSeconds: 0,
-      lastCounting: null,
-      heartbeatTick: 0
-    };
+  function fillEditorHead(work) {
     var t = typeByKey[work.type] || typeByKey.other;
     $("edType").textContent = t.icon + " " + t.name;
     $("edTitle").textContent = work.title;
-    $("edMeta").textContent = "بدأت العمل " + fmtDate(work.createdAt) + " • الحفظ التلقائي شغال";
-    $("editor").value = work.content || "";
+    $("edMeta").textContent = "بدأت العمل " + fmtDate(work.createdAt) + " • الكتابة في وورد (Word)";
+  }
+  function setWordStatus(msg, live) {
+    var el = $("wordFileStatus");
+    el.textContent = msg;
+    el.classList.toggle("live", !!live);
+  }
+  function newSessionBase(workId, mode) {
+    return {
+      workId: workId, mode: mode,
+      wordsAdded: 0, activeSeconds: 0,
+      lastWordCount: 0, running: true,
+      lastActivityAt: Date.now(), lastChangeAt: Date.now(),
+      pendingWords: 0, pendingSeconds: 0,
+      lastCounting: null, heartbeatTick: 0, pollTimer: null
+    };
+  }
+  function startSiteSession() {
+    if (!currentWork) return;
+    session = newSessionBase(currentWork.id, "site");
+    session.lastWordCount = countWords(currentWork.content);
+    $("editor").value = currentWork.content || "";
+    $("siteEditorWrap").hidden = false;
+    setWordStatus("وضع الموقع البديل شغال — كل كلمة وكل ثانية كتابة بتتحسب هنا.", true);
     updatePauseBtn();
-    setSaveStatus("💾 جاهز — كل كلمة وكل ثانية كتابة بتتحسب");
     showPage("editor");
     updateStatsUI();
-    dbSetPresence({
-      writingNow: true, workId: work.id, workTitle: work.title, workType: work.type
-    });
+    dbSetPresence({ writingNow: true, workId: currentWork.id, workTitle: currentWork.title, workType: currentWork.type });
     setTimeout(function () { $("editor").focus(); }, 60);
   }
+  function startWordSession(handle) {
+    if (!currentWork) return;
+    session = newSessionBase(currentWork.id, "word");
+    session.handle = handle;
+    session.wordFileName = handle.name || "ملف الوورد";
+    session.lastText = null;
+    session.lastModified = 0;
+    session.lastSaveAt = 0;
+    updatePauseBtn();
+    showPage("editor");
+    setWordStatus("📄 " + session.wordFileName + " — بنقرأ الملف دلوقتي.. اكتب في وورد واحفظ (Ctrl+S) والعدّ هيشتغل.");
+    session.pollTimer = setInterval(pollWordFile, 1500);
+    pollWordFile();
+    dbSetPresence({ writingNow: true, workId: currentWork.id, workTitle: currentWork.title, workType: currentWork.type });
+  }
+  /* ---------------- وضع الوورد: تنزيل .docx وقراءة الملف ---------------- */
+  function xmlEscape(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  }
+  function docxParagraphs(work) {
+    var t = typeByKey[work.type] || typeByKey.other;
+    function para(text, bold, size, color) {
+      var rPr = "<w:rPr>" + (bold ? "<w:b/>" : "") + '<w:sz w:val="' + size + '"/>' +
+        (color ? '<w:color w:val="' + color + '"/>' : "") + "</w:rPr>";
+      return "<w:p><w:r>" + rPr + '<w:t xml:space="preserve">' + xmlEscape(text) + "</w:t></w:r></w:p>";
+    }
+    var out = "";
+    out += para(work.title, true, 36, "16202B");
+    out += para(t.name + " — رابطة الكتّاب", false, 20, "68727F");
+    out += para("", false, 24, null);
+    String(work.content || "").split("\n").forEach(function (line) {
+      out += para(line || " ", false, 24, null);
+    });
+    return out;
+  }
+  async function buildDocxBlob(work) {
+    if (typeof JSZip === "undefined") throw new Error("jszip-missing");
+    var zip = new JSZip();
+    zip.file("[Content_Types].xml",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://www.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.metadata.core-properties+xml"/>' +
+      "</Types>");
+    zip.folder("_rels").file(".rels",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://www.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+      "</Relationships>");
+    zip.folder("word").file("document.xml",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      docxParagraphs(work) +
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>' +
+      "</w:body></w:document>");
+    zip.folder("docProps").file("core.xml",
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+      'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' + xmlEscape(work.title) + "</dc:title>" +
+      "<dc:creator>" + xmlEscape(work.ownerName || "") + "</dc:creator></cp:coreProperties>");
+    return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  }
+  function triggerDownload(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+  $("downloadWordBtn").addEventListener("click", async function () {
+    if (!currentWork) return;
+    var fresh = allWorks.find(function (x) { return x.id === currentWork.id; }) || currentWork;
+    currentWork = fresh;
+    try {
+      var blob = await buildDocxBlob(fresh);
+      triggerDownload(blob, sanitizeFileName(fresh.title) + ".docx");
+      toast("اتنزّل ملف الوورد ✓ افتحه في Word واكتب فيه");
+      setWordStatus("اتنزّل: " + fresh.title + ".docx — افتحه في وورد، اكتب واحفظ (Ctrl+S)، وبعدين اختر الملف هنا.");
+    } catch (e) {
+      var txt = (fresh.title || "") + "\n\n" + (fresh.content || "");
+      triggerDownload(new Blob([txt], { type: "text/plain;charset=utf-8" }), sanitizeFileName(fresh.title) + ".txt");
+      toast("اتنزّل نسخة نصية — افتحها في وورد واكتب فيها");
+    }
+  });
+  async function readWordFileText(file) {
+    if (/\.docx$/i.test(file.name)) {
+      if (typeof mammoth === "undefined") throw new Error("mammoth-missing");
+      var buf = await file.arrayBuffer();
+      var res = await mammoth.extractRawText({ arrayBuffer: buf });
+      return res.value || "";
+    }
+    return await file.text();
+  }
+  async function pollWordFile() {
+    if (!session || session.mode !== "word" || !session.handle) return;
+    try {
+      var file = await session.handle.getFile();
+      if (session.lastText !== null && file.lastModified === session.lastModified) return;
+      var text = await readWordFileText(file);
+      var wc = countWords(text);
+      if (session.lastText === null) {
+        session.lastWordCount = wc; // أول قراءة: النص الموجود أساس، لا يُحتسب ككتابة جديدة
+        setWordStatus("📄 " + file.name + " — الملف اتعرف وفيه " + fmtNum(wc) + " كلمة. اكتب في وورد واحفظ (Ctrl+S).. العدّ شغال ✅", true);
+      } else if (wc > session.lastWordCount && session.running) {
+        var delta = wc - session.lastWordCount;
+        session.wordsAdded += delta;
+        session.pendingWords += delta;
+      }
+      session.lastWordCount = wc;
+      session.lastText = text;
+      session.lastModified = file.lastModified;
+      session.lastChangeAt = Date.now();
+      var now = Date.now();
+      if (now - (session.lastSaveAt || 0) > 4000) {
+        session.lastSaveAt = now;
+        await dbSaveWorkContent(session.workId, text);
+        await flushPending();
+        setSaveStatus("💾 اتحفظ من ملف الوورد ✓ " + new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      }
+      updateStatsUI();
+    } catch (e) {
+      if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) {
+        setWordStatus("⚠️ المتصفح منع قراءة الملف. اختر الملف تاني وادّي إذن القراءة.");
+      }
+    }
+  }
+  $("pickWordBtn").addEventListener("click", async function () {
+    if (!currentWork) return;
+    if (!("showOpenFilePicker" in window)) {
+      toast("المتصفح ده لا يدعم وضع الوورد — استخدم Chrome أو Edge، أو وضع الموقع البديل تحت.");
+      return;
+    }
+    if (session && session.mode === "word") { toast("العدّ شغال بالفعل على ملف الوورد ✅"); return; }
+    if (session) await finalizeSession(false);
+    try {
+      var picked = await window.showOpenFilePicker({
+        multiple: false,
+        types: [{
+          description: "ملفات وورد ونصوص",
+          accept: {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+            "text/plain": [".txt"]
+          }
+        }]
+      });
+      var handle = picked && picked[0];
+      if (!handle) return;
+      if (handle.requestPermission) { try { await handle.requestPermission({ mode: "read" }); } catch (e) {} }
+      startWordSession(handle);
+    } catch (e) {
+      if (!e || e.name !== "AbortError") toast("حصلت مشكلة في اختيار الملف. جرّب تاني.");
+    }
+  });
+  $("siteFallbackBtn").addEventListener("click", async function () {
+    if (session && session.mode === "site") { $("siteEditorWrap").hidden = false; return; }
+    if (session) await finalizeSession(false);
+    startSiteSession();
+  });
+
   function updatePauseBtn() {
-    $("pauseBtn").textContent = session && session.running ? "⏸️ إيقاف مؤقت" : "▶️ استئناف حساب الوقت";
+    var b = $("pauseBtn");
+    if (!session) { b.textContent = "⏸️ إيقاف مؤقت"; b.disabled = true; return; }
+    b.disabled = false;
+    b.textContent = session.running ? "⏸️ إيقاف مؤقت" : "▶️ استئناف حساب الوقت";
   }
   function setSaveStatus(msg) { $("saveStatus").textContent = msg; }
   function markActivity() { if (session) session.lastActivityAt = Date.now(); }
@@ -672,7 +863,7 @@
   function scheduleSave() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async function () {
-      if (!session) return;
+      if (!session || session.mode !== "site") return;
       await dbSaveWorkContent(session.workId, $("editor").value);
       await flushPending();
       setSaveStatus("💾 اتحفظ ✓ " + new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
@@ -680,7 +871,7 @@
   }
 
   $("editor").addEventListener("input", function () {
-    if (!session) return;
+    if (!session || session.mode !== "site") return;
     markActivity();
     if (!session.running) { session.running = true; updatePauseBtn(); }
     var wc = countWords($("editor").value);
@@ -708,13 +899,17 @@
   async function finalizeSession(showSummary) {
     if (!session) return;
     clearTimeout(saveTimer);
+    if (session.pollTimer) clearInterval(session.pollTimer);
     var work = allWorks.find(function (x) { return x.id === session.workId; });
     var summary = {
       title: work ? work.title : "",
       words: session.wordsAdded,
       seconds: session.activeSeconds
     };
-    await dbSaveWorkContent(session.workId, $("editor").value);
+    var finalContent = session.mode === "word"
+      ? (session.lastText != null ? session.lastText : (work ? work.content : ""))
+      : $("editor").value;
+    await dbSaveWorkContent(session.workId, finalContent);
     await flushPending();
     await dbSetPresence({ writingNow: false, workId: null, workTitle: "", workType: "" });
     session = null;
@@ -733,9 +928,9 @@
     showPage("myworks");
   });
   $("pauseBtn").addEventListener("click", async function () {
-    if (!session) return;
+    if (!session) { toast("اختر ملف الوورد الأول عشان العدّ يبدأ 📄"); return; }
     session.running = !session.running;
-    if (session.running) session.lastActivityAt = Date.now();
+    if (session.running) { session.lastActivityAt = Date.now(); session.lastChangeAt = Date.now(); }
     updatePauseBtn();
     updateTimerStatus();
     var w = allWorks.find(function (x) { return x.id === session.workId; });
@@ -746,26 +941,46 @@
   });
 
   function updateStatsUI() {
-    if (!session) return;
+    if (!session) {
+      $("edTime").textContent = "00:00:00";
+      $("edSessionWords").textContent = "0";
+      $("edDocWords").textContent = fmtNum(currentWork ? countWords(currentWork.content) : 0);
+      $("edSpeed").textContent = "0";
+      $("edTotalTime").textContent = fmtDuration(currentWork ? currentWork.totalActiveSeconds || 0 : 0);
+      updateTimerStatus();
+      return;
+    }
     var work = allWorks.find(function (x) { return x.id === session.workId; });
+    var docText = session.mode === "word" ? (session.lastText || "") : $("editor").value;
     $("edTime").textContent = fmtClock(session.activeSeconds);
     $("edSessionWords").textContent = fmtNum(session.wordsAdded);
-    $("edDocWords").textContent = fmtNum(countWords($("editor").value));
+    $("edDocWords").textContent = fmtNum(countWords(docText));
     $("edSpeed").textContent = fmtNum(speedPerMin(session.wordsAdded, session.activeSeconds));
     $("edTotalTime").textContent = fmtDuration((work ? work.totalActiveSeconds || 0 : 0) + session.pendingSeconds);
     updateTimerStatus();
   }
   function isCounting() {
-    return !!session && session.running && !document.hidden &&
-      (Date.now() - session.lastActivityAt <= IDLE_LIMIT_MS);
+    if (!session || !session.running) return false;
+    if (session.mode === "word") {
+      // في وضع الوورد العدّ يعتمد على حفظ الملف في وورد، مش على ظهور تبويب الموقع
+      return (Date.now() - session.lastChangeAt <= 45000);
+    }
+    return !document.hidden && (Date.now() - session.lastActivityAt <= IDLE_LIMIT_MS);
   }
   function updateTimerStatus() {
     var el = $("timerStatus");
-    if (!session) { el.textContent = ""; el.className = "timer-status"; return; }
+    if (!session) {
+      el.className = "timer-status idle";
+      el.textContent = currentWork ? "⏸️ اختر ملف الوورد فوق عشان العدّ يبدأ — أو اكتب هنا على الموقع من الزر اللي تحت." : "";
+      return;
+    }
     if (!session.running) {
       el.className = "timer-status paused";
-      el.textContent = "⏸️ المؤقت متوقف يدويًا — الكلمات لسه بتتعد وتتحفظ، بس الوقت مش بيتحسب لحد ما تدوس استئناف.";
-    } else if (document.hidden) {
+      el.textContent = "⏸️ المؤقت متوقف يدويًا — الوقت مش بيتحسب لحد ما تدوس استئناف.";
+    } else if (session.mode === "word" && !isCounting()) {
+      el.className = "timer-status idle";
+      el.textContent = "⏸️ مفيش حفظ جديد من وورد من شوية فالوقت وقف — احفظ في وورد (Ctrl+S) وهيشتغل تاني فورًا.";
+    } else if (session.mode !== "word" && document.hidden) {
       el.className = "timer-status idle";
       el.textContent = "⏸️ الصفحة مش ظاهرة قدامك — المؤقت واقف لحد ما ترجع.";
     } else if (!isCounting()) {
@@ -773,7 +988,9 @@
       el.textContent = "⏸️ وقفت الكتابة من شوية فالمؤقت وقف لوحده — اكتب تاني وهيشتغل على طول.";
     } else {
       el.className = "timer-status live";
-      el.textContent = "● المؤقت بيتحسب دلوقتي طول ما أنت بتكتب ⏱️";
+      el.textContent = session.mode === "word"
+        ? "● بيعدّ من ملف الوورد دلوقتي طول ما أنت بتحفظ فيه ⏱️"
+        : "● المؤقت بيتحسب دلوقتي طول ما أنت بتكتب ⏱️";
     }
   }
   setInterval(function () {
@@ -813,7 +1030,7 @@
       if (!d.daily[k]) d.daily[k] = { uid: currentUser.id, date: date, wordsAdded: 0, activeSeconds: 0 };
       d.daily[k].wordsAdded += w; d.daily[k].activeSeconds += s;
       var wk = d.works.find(function (x) { return x.id === session.workId; });
-      if (wk) { wk.content = $("editor").value; wk.totalActiveSeconds = (wk.totalActiveSeconds || 0) + s; }
+      if (wk) { wk.content = session.mode === "word" ? (session.lastText != null ? session.lastText : wk.content) : $("editor").value; wk.totalActiveSeconds = (wk.totalActiveSeconds || 0) + s; }
       localSaveData(d);
     }
     // في السحابي: الحفظ الدوري كل 5 ثواني لاحق بما اتكتب
@@ -947,17 +1164,16 @@
     renderLastSummary();
     renderPeople();
     renderRankings();
-    if (session) updateStatsUI();
+    updateStatsUI();
   }
 
   /* ---------------- بداية ---------------- */
   async function init() {
     setAuthMode("login");
     renderTypeChips();
-    var banner = $("modeBanner"), help = $("firebaseHelp");
+    var banner = $("modeBanner");
     if (MODE === "firebase") {
       banner.textContent = "☁️ الوضع السحابي شغال — حساباتكم وترتيبكم هيتزامن بين الأجهزة تلقائيًا.";
-      help.hidden = true;
       try {
         var restored = await initFirebase();
         if (restored) { await enterApp(restored); return; }
@@ -965,7 +1181,6 @@
       } catch (e) {
         MODE = "local";
         banner.textContent = "⚠️ تعذر الاتصال بخدمة Firebase (تأكد من المفاتيح والإنترنت) — اشتغلنا بالوضع المحلي مؤقتًا.";
-        help.hidden = false;
       }
       if (MODE === "firebase" && fb) {
         fb.auth.onAuthStateChanged(async function (user) {
