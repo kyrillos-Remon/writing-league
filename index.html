@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>رابطة الكتّاب | اكتب.. وشارك أصحابك الترتيب</title>
+<meta name="description" content="اكتب روايتك ومسرحيتك وأفلامك مع أصحابك، واتابع مين بيكتب دلوقتي والترتيب النهاردة والشهر والسنة. بحسابك الخاص.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ شاشة الدخول / الحساب ============ -->
+<div id="authScreen">
+  <div class="auth-wrap">
+    <div class="auth-brand">
+      <span class="auth-icon">✒️</span>
+      <h1>رابطة الكتّاب</h1>
+      <p>اكتب عملك، وتابع أصحابك وهم بيكتبوا.. والترتيب بينكم نهارده والشهر والسنة</p>
+    </div>
+
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button type="button" id="authTabLogin" class="active">دخول</button>
+        <button type="button" id="authTabSignup">حساب جديد</button>
+      </div>
+      <form id="authForm" autocomplete="off">
+        <label class="f-label" for="authUsername">اسم المستخدم</label>
+        <input type="text" id="authUsername" placeholder="مثال: kyrillos" maxlength="24">
+        <label class="f-label" for="authPassword">كلمة المرور</label>
+        <input type="password" id="authPassword" placeholder="6 حروف على الأقل" maxlength="64">
+        <div id="authConfirmWrap" hidden>
+          <label class="f-label" for="authPassword2">تأكيد كلمة المرور</label>
+          <input type="password" id="authPassword2" placeholder="اكتب الباسورد تاني" maxlength="64">
+        </div>
+        <p class="error" id="authError" role="alert" hidden></p>
+        <button type="submit" class="btn primary full" id="authSubmitBtn">دخول</button>
+      </form>
+      <p class="hint small center" id="authHint">معندكش حساب؟ دوّس «حساب جديد» واعمل واحد في ثواني.</p>
+    </div>
+
+    <p class="mode-banner" id="modeBanner"></p>
+    <details class="firebase-help" id="firebaseHelp">
+      <summary>🔧 خطوات تشغيل الحسابات والزامنة الحقيقية بين الأجهزة (Firebase مجاني)</summary>
+      <ol>
+        <li>ادخل <b>console.firebase.google.com</b> واعمل مشروع جديد (مثلًا <i>writers-league</i>) — الخطة المجانية Spark تكفي.</li>
+        <li>من المشروع: <b>Authentication ← Sign-in method ← Email/Password ← فعّله</b>.</li>
+        <li>من <b>Firestore Database ← Create database</b> (Production) والصق قواعد الأمان اللي في ملف <code>firestore.rules</code> في تبويب Rules ثم Publish.</li>
+        <li>من <b>Project settings ← Your apps ← Web (‏&lt;/&gt;)</b> سجّل تطبيق وانسخ الـ <code>firebaseConfig</code>.</li>
+        <li>الصق القيم دي في ملف <code>firebase-config.js</code> هنا، ارفع الملف المحدّث على GitHub (Upload files) — وخلاص، الحسابات والترتيب والحضور المباشر هتشتغل بين الأجهزة كلها.</li>
+      </ol>
+      <p class="hint small">لحد ما تضيف مفاتيح Firebase، الموقع بيشتغل في «وضع محلي»: حساباتك وبياناتك بتتحفظ على الجهاز اللي بتفتح منه (للتجربة والكتابة فورًا).</p>
+    </details>
+  </div>
+</div>
+
+<!-- ============ التطبيق ============ -->
+<div id="appScreen" hidden>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-icon">✒️</span><span class="brand-name">رابطة الكتّاب</span></div>
+      <nav class="main-nav" id="mainNav">
+        <button type="button" data-page="home" class="active">الرئيسية</button>
+        <button type="button" data-page="myworks">أعمالي</button>
+        <button type="button" data-page="people">الأشخاص</button>
+        <button type="button" data-page="rankings">الترتيب</button>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="live-pill" id="livePill" title="شوف مين بيكتب دلوقتي">
+          <span class="live-dot"></span><span id="liveCount">0</span> بيكتبوا دلوقتي
+        </button>
+        <span class="user-chip" id="sessionUser"></span>
+        <button type="button" class="btn ghost small" id="logoutBtn">خروج</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- الرئيسية -->
+    <section id="page-home" class="page active">
+      <div class="hero">
+        <h2 id="welcomeTitle"></h2>
+        <p class="hero-sub" id="welcomeSub"></p>
+        <div id="liveStrip" class="live-strip"></div>
+      </div>
+
+      <div class="choice-grid">
+        <button type="button" class="choice-card" id="goNewBtn">
+          <span class="choice-icon new">✍️</span>
+          <span class="choice-title">بدء كتابة جديدة</span>
+          <span class="choice-sub">اختار نوع العمل واسمه.. وابدأ على طول</span>
+        </button>
+        <button type="button" class="choice-card" id="goWorksBtn">
+          <span class="choice-icon continue">📚</span>
+          <span class="choice-title">أكمّل اللي بدأته</span>
+          <span class="choice-sub">كل أعمالك في مكان واحد</span>
+        </button>
+      </div>
+
+      <div class="card" id="newWorkCard" hidden>
+        <h3>✍️ كتابة جديدة — حاجتين بس</h3>
+        <label class="f-label">نوع العمل</label>
+        <div id="typeChips" class="type-chips"></div>
+        <label class="f-label" for="workTitle">اسم العمل</label>
+        <input type="text" id="workTitle" placeholder="اكتب اسم العمل هنا..." maxlength="80" autocomplete="off">
+        <p class="error" id="newWorkError" role="alert" hidden></p>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" id="cancelNewBtn">إلغاء</button>
+          <button type="button" class="btn primary" id="createWorkBtn">ابدأ الكتابة ✍️</button>
+        </div>
+      </div>
+
+      <div id="homeStats" class="stats-row"></div>
+
+      <div class="section-row">
+        <h3>آخر أعمالك</h3>
+        <button type="button" class="link-btn" id="seeAllWorksBtn">شوف كل أعمالي ←</button>
+      </div>
+      <div id="latestWorks" class="cards-grid"></div>
+    </section>
+
+    <!-- المحرر -->
+    <section id="page-editor" class="page">
+      <button type="button" class="btn ghost small" id="backFromEditorBtn">← رجوع لأعمالي</button>
+      <div class="editor-head">
+        <div>
+          <span class="badge" id="edType"></span>
+          <h2 id="edTitle"></h2>
+          <p class="hint" id="edMeta"></p>
+        </div>
+        <div class="editor-actions">
+          <button type="button" class="btn" id="pauseBtn">⏸️ إيقاف مؤقت</button>
+          <button type="button" class="btn danger" id="endBtn">🏁 إنهاء الجلسة</button>
+        </div>
+      </div>
+      <div class="stat-pills">
+        <div class="pill"><span>⏱️ وقت الجلسة</span><strong id="edTime">00:00:00</strong></div>
+        <div class="pill"><span>📝 كلمات الجلسة</span><strong id="edSessionWords">0</strong></div>
+        <div class="pill"><span>📄 كلمات النص دلوقتي</span><strong id="edDocWords">0</strong></div>
+        <div class="pill"><span>🏃 سرعتك /دقيقة</span><strong id="edSpeed">0</strong></div>
+        <div class="pill"><span>🏆 إجمالي وقت العمل</span><strong id="edTotalTime">0 د</strong></div>
+      </div>
+      <p class="timer-status" id="timerStatus"></p>
+      <label class="sr-only" for="editor">نص العمل</label>
+      <textarea id="editor" placeholder="اكتب هنا... كل كلمة بتتعد، والوقت بيتحسب طول ما أنت بتكتب."></textarea>
+      <p class="save-line"><span id="saveStatus">💾 الحفظ التلقائي شغال</span></p>
+    </section>
+
+    <!-- أعمالي -->
+    <section id="page-myworks" class="page">
+      <div class="section-row">
+        <h2>📚 أعمالي</h2>
+        <button type="button" class="btn primary" id="myWorksNewBtn">✍️ بدء كتابة جديدة</button>
+      </div>
+      <div class="card summary-card" id="lastSessionCard" hidden></div>
+      <div id="myWorksList" class="cards-grid"></div>
+    </section>
+
+    <!-- الأشخاص -->
+    <section id="page-people" class="page">
+      <h2>👥 الأشخاص اللي معايا</h2>
+      <p class="hint" id="peopleLiveSummary"></p>
+      <div id="peopleList"></div>
+    </section>
+
+    <!-- الترتيب -->
+    <section id="page-rankings" class="page">
+      <h2>🏆 الترتيب</h2>
+      <div class="segmented" id="rankTabs">
+        <button type="button" data-range="today">النهارده</button>
+        <button type="button" data-range="month" class="active">الشهر ده</button>
+        <button type="button" data-range="year">السنة دي</button>
+      </div>
+      <p class="hint" id="rankPeriodLabel"></p>
+      <div id="rankList"></div>
+      <p class="hint small">الترتيب بالكلمات المكتوبة، والتعادل يُحسم بالوقت. الوقت والسرعة ظاهرين جنب كل اسم.</p>
+    </section>
+
+  </main>
+  <footer>✒️ رابطة الكتّاب — اكتب كل يوم، وخلي كلماتك تتكلم.</footer>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

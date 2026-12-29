@@ -1,0 +1,993 @@
+/* رابطة الكتّاب v2
+   حسابات (Firebase سحابيًا لو المفاتيح مملية، أو وضع محلي على الجهاز) +
+   كتابة بعدّ كلمات ووقت لحظي + حضور مباشر + ترتيب يومي/شهري/سنوي */
+(function () {
+  "use strict";
+
+  /* ---------------- الأنواع ---------------- */
+  var TYPES = [
+    { key: "novel",        icon: "📖", name: "رواية" },
+    { key: "play",         icon: "🎭", name: "مسرحية" },
+    { key: "feature-film", icon: "🎬", name: "فيلم طويل" },
+    { key: "short-film",   icon: "🎞️", name: "فيلم قصير" },
+    { key: "series",       icon: "📺", name: "مسلسل" },
+    { key: "short-story",  icon: "📚", name: "قصة قصيرة" },
+    { key: "scenario",     icon: "✒️", name: "سيناريو" },
+    { key: "poetry",       icon: "📜", name: "شعر" },
+    { key: "article",      icon: "📝", name: "مقال / بحث" },
+    { key: "other",        icon: "✨", name: "حاجة تانية" }
+  ];
+  var typeByKey = {};
+  TYPES.forEach(function (t) { typeByKey[t.key] = t; });
+
+  var COLORS = ["#0e7c66", "#2563eb", "#b45309", "#7c3aed", "#db2777", "#0891b2", "#475569", "#c2410c"];
+  var LS_USERS = "wl2.users.v1", LS_DATA = "wl2.data.v1", LS_SESSION = "wl2.session.v1";
+  var IDLE_LIMIT_MS = 60000, PRESENCE_FRESH_MS = 45000;
+
+  /* ---------------- أدوات ---------------- */
+  function $(id) { return document.getElementById(id); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function normUser(s) { return String(s || "").trim().toLowerCase(); }
+  function countWords(text) {
+    var t = String(text || "").trim();
+    return t ? t.split(/\s+/).filter(Boolean).length : 0;
+  }
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function fmtNum(n) { return Number(n || 0).toLocaleString("en-US"); }
+  function fmtClock(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    return pad2(Math.floor(sec / 3600)) + ":" + pad2(Math.floor((sec % 3600) / 60)) + ":" + pad2(sec % 60);
+  }
+  function fmtDuration(sec) {
+    sec = Math.floor(sec || 0);
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    if (h > 0) return h + " س " + m + " د";
+    if (m > 0) return m + " د";
+    return s + " ث";
+  }
+  function speedPerMin(words, seconds) {
+    if (!words || !seconds) return 0;
+    return Math.round(words / (Math.max(seconds, 60) / 60));
+  }
+  function dateKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  function fmtDate(ts) {
+    var d = new Date(ts);
+    if (isNaN(d)) return "";
+    try { return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "short", year: "numeric" }); }
+    catch (e) { return dateKey(d); }
+  }
+  function colorFor(username) {
+    var h = 0, s = String(username || "");
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return COLORS[h % COLORS.length];
+  }
+  function initialOf(username) {
+    var s = String(username || "?").trim();
+    return s ? s.charAt(0).toUpperCase() : "?";
+  }
+  function sanitizeFileName(s) {
+    return String(s || "عمل").trim().replace(/[\\/:*?"<>|]/g, "-") || "عمل";
+  }
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.hidden = true; }, 3600);
+  }
+  async function sha256(text) {
+    if (window.crypto && crypto.subtle) {
+      var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    }
+    var h1 = 0x811c9dc5, h2 = 5381, out = "";
+    for (var r = 0; r < 4; r++) {
+      for (var i = 0; i < text.length; i++) {
+        h1 = Math.imul(h1 ^ text.charCodeAt(i), 0x01000193) >>> 0;
+        h2 = (Math.imul(h2, 33) ^ text.charCodeAt(i)) >>> 0;
+      }
+      out += h1.toString(16) + h2.toString(16);
+    }
+    return out; // بديل بسيط للوضع المحلي التجريبي فقط
+  }
+
+  /* ---------------- وضع التشغيل: سحابي ولا محلي ---------------- */
+  var cfg = window.FIREBASE_CONFIG || {};
+  var MODE = (cfg.apiKey && cfg.projectId) ? "firebase" : "local";
+  var fb = null;             // {auth, db}
+  var unsubscribes = [];
+
+  /* ---------------- حالة التطبيق ---------------- */
+  var currentUser = null;    // {id, username, color}
+  var allUsers = [];         // {id, username, color}
+  var allWorks = [];         // كل الأعمال {id, ownerId, ownerName, type, title, content, updatedAt, totalActiveSeconds}
+  var allDaily = [];         // {uid, date, wordsAdded, activeSeconds}
+  var presenceByUid = {};    // uid -> {writingNow, workTitle, workType, updatedAt}
+  var selectedTypeKey = "novel";
+  var authMode = "login";
+  var rankRange = "month";
+  var session = null;        // جلسة الكتابة الحالية
+  var lastSummary = null;
+
+  /* ---------------- تخزين محلي (الوضع التجريبي) ---------------- */
+  function lsGet(key, fallback) {
+    try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+    catch (e) { return fallback; }
+  }
+  function lsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+  function localLoadData() {
+    var d = lsGet(LS_DATA, null);
+    if (!d || !Array.isArray(d.works)) d = { works: [], daily: {}, presence: {} };
+    return d;
+  }
+  function localSaveData(d) { lsSet(LS_DATA, d); }
+  function refreshLocalCaches() {
+    var users = lsGet(LS_USERS, []);
+    allUsers = users.map(function (u) { return { id: u.id, username: u.username, color: u.color, createdAt: u.createdAt }; });
+    var d = localLoadData();
+    allWorks = d.works;
+    allDaily = Object.values(d.daily || {});
+    presenceByUid = d.presence || {};
+  }
+
+  /* ---------------- طبقة البيانات (موحدة محلي/سحابي) ---------------- */
+  function dbCreateWork(data) {
+    if (MODE === "firebase") {
+      return fb.db.collection("works").add(data).then(function (ref) { return ref.id; });
+    }
+    var d = localLoadData();
+    var id = uid();
+    d.works.push(Object.assign({ id: id }, data));
+    localSaveData(d); refreshLocalCaches(); renderAll();
+    return Promise.resolve(id);
+  }
+  function dbSaveWorkContent(workId, content) {
+    if (MODE === "firebase") {
+      return fb.db.collection("works").doc(workId)
+        .update({ content: content, updatedAt: Date.now() }).catch(function () {});
+    }
+    var d = localLoadData();
+    var w = d.works.find(function (x) { return x.id === workId; });
+    if (w) { w.content = content; w.updatedAt = Date.now(); localSaveData(d); refreshLocalCaches(); }
+    return Promise.resolve();
+  }
+  function dbAddDaily(words, seconds) {
+    if (!words && !seconds) return Promise.resolve();
+    var date = dateKey();
+    if (MODE === "firebase") {
+      var inc = firebase.firestore.FieldValue.increment;
+      return fb.db.collection("daily").doc(currentUser.id + "_" + date).set({
+        uid: currentUser.id, date: date,
+        wordsAdded: inc(words || 0), activeSeconds: inc(seconds || 0)
+      }, { merge: true }).catch(function () {});
+    }
+    var d = localLoadData();
+    var k = currentUser.id + "|" + date;
+    if (!d.daily[k]) d.daily[k] = { uid: currentUser.id, date: date, wordsAdded: 0, activeSeconds: 0 };
+    d.daily[k].wordsAdded += words || 0;
+    d.daily[k].activeSeconds += seconds || 0;
+    localSaveData(d); refreshLocalCaches();
+    return Promise.resolve();
+  }
+  function dbAddWorkSeconds(workId, seconds) {
+    if (!seconds) return Promise.resolve();
+    if (MODE === "firebase") {
+      return fb.db.collection("works").doc(workId)
+        .update({ totalActiveSeconds: firebase.firestore.FieldValue.increment(seconds) }).catch(function () {});
+    }
+    var d = localLoadData();
+    var w = d.works.find(function (x) { return x.id === workId; });
+    if (w) { w.totalActiveSeconds = (w.totalActiveSeconds || 0) + seconds; localSaveData(d); refreshLocalCaches(); }
+    return Promise.resolve();
+  }
+  function dbDeleteWork(workId) {
+    if (MODE === "firebase") {
+      return fb.db.collection("works").doc(workId).delete();
+    }
+    var d = localLoadData();
+    d.works = d.works.filter(function (x) { return x.id !== workId; });
+    localSaveData(d); refreshLocalCaches(); renderAll();
+    return Promise.resolve();
+  }
+  function dbSetPresence(patch) {
+    var payload = Object.assign({
+      uid: currentUser ? currentUser.id : "",
+      username: currentUser ? currentUser.username : "",
+      writingNow: false, workId: null, workTitle: "", workType: "",
+      updatedAt: Date.now()
+    }, patch || {});
+    if (!currentUser) return Promise.resolve();
+    if (MODE === "firebase") {
+      return fb.db.collection("presence").doc(currentUser.id).set(payload, { merge: true }).catch(function () {});
+    }
+    var d = localLoadData();
+    d.presence[currentUser.id] = payload;
+    localSaveData(d); refreshLocalCaches();
+    return Promise.resolve();
+  }
+
+  function subscribeFirebase() {
+    unsubscribes.forEach(function (u) { try { u(); } catch (e) {} });
+    unsubscribes = [];
+    unsubscribes.push(fb.db.collection("users").onSnapshot(function (snap) {
+      allUsers = snap.docs.map(function (doc) {
+        var x = doc.data(); x.id = doc.id; return x;
+      });
+      renderAll();
+    }, function () {}));
+    unsubscribes.push(fb.db.collection("works").onSnapshot(function (snap) {
+      allWorks = snap.docs.map(function (doc) {
+        var x = doc.data(); x.id = doc.id; return x;
+      });
+      renderAll();
+    }, function () {}));
+    unsubscribes.push(fb.db.collection("daily").onSnapshot(function (snap) {
+      allDaily = snap.docs.map(function (doc) { return doc.data(); });
+      renderAll();
+    }, function () {}));
+    unsubscribes.push(fb.db.collection("presence").onSnapshot(function (snap) {
+      presenceByUid = {};
+      snap.docs.forEach(function (doc) { presenceByUid[doc.id] = doc.data(); });
+      renderAll();
+    }, function () {}));
+  }
+
+  /* ---------------- Firebase: البريد الداخلي من اسم المستخدم ---------------- */
+  function usernameEmail(username) {
+    var bytes = new TextEncoder().encode(String(username).trim().toLowerCase());
+    var bin = "";
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    var b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return "u" + b64 + "@writers.league";
+  }
+  function fbErrorMessage(err) {
+    var code = (err && err.code) || "";
+    if (code.indexOf("email-already-in-use") >= 0 || code.indexOf("credential-already") >= 0) return "اسم المستخدم ده مستخدم قبل كده. جرّب اسم تاني.";
+    if (code.indexOf("invalid-credential") >= 0 || code.indexOf("wrong-password") >= 0 || code.indexOf("user-not-found") >= 0) return "اسم المستخدم أو كلمة المرور غلط.";
+    if (code.indexOf("weak-password") >= 0) return "كلمة المرور ضعيفة. خليها 6 حروف على الأقل.";
+    if (code.indexOf("too-many-requests") >= 0) return "محاولات كتير أوي. استنى دقيقة وجرّب تاني.";
+    if (code.indexOf("network") >= 0 || code.indexOf("unavailable") >= 0) return "مفيش اتصال بالإنترنت. اتأكد من النت وجرّب تاني.";
+    return "حصلت مشكلة. جرّب تاني.";
+  }
+  async function initFirebase() {
+    if (typeof firebase === "undefined") throw new Error("firebase-cdn-missing");
+    var app = firebase.initializeApp(cfg);
+    fb = { auth: firebase.auth(), db: firebase.firestore() };
+    return new Promise(function (resolve) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(null); } }, 6000);
+      fb.auth.onAuthStateChanged(async function (user) {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        if (!user) return resolve(null);
+        try {
+          var snap = await fb.db.collection("users").doc(user.uid).get();
+          var p = snap.exists ? snap.data() : {};
+          resolve({
+            id: user.uid,
+            username: p.username || "مستخدم",
+            color: p.color || colorFor(p.username || user.uid)
+          });
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+
+  /* ---------------- الدخول والحسابات ---------------- */
+  function setAuthMode(m) {
+    authMode = m;
+    $("authTabLogin").classList.toggle("active", m === "login");
+    $("authTabSignup").classList.toggle("active", m === "signup");
+    $("authConfirmWrap").hidden = m !== "signup";
+    $("authSubmitBtn").textContent = m === "signup" ? "اعمل الحساب وادخل" : "دخول";
+    $("authHint").textContent = m === "signup"
+      ? "اختار اسم مستخدم وباسورد، وحسابك هيتعمل فورًا."
+      : "معندكش حساب؟ دوّس «حساب جديد» واعمل واحد في ثواني.";
+    hideAuthError();
+  }
+  function showAuthError(msg) {
+    var el = $("authError"); el.textContent = msg; el.hidden = false;
+  }
+  function hideAuthError() { $("authError").hidden = true; }
+  $("authTabLogin").addEventListener("click", function () { setAuthMode("login"); });
+  $("authTabSignup").addEventListener("click", function () { setAuthMode("signup"); });
+
+  function validateUsername(u) {
+    if (!u || u.length < 2) return "اكتب اسم مستخدم (حرفين على الأقل).";
+    if (u.length > 24) return "اسم المستخدم طويل أوي (24 حرف كحد أقصى).";
+    if (/[\/\s\\]/.test(u)) return "اسم المستخدم ميكونش فيه مسافات ولا علامات / أو \\.";
+    return null;
+  }
+
+  async function handleLocalAuth(username, password, isSignup) {
+    var users = lsGet(LS_USERS, []);
+    if (isSignup) {
+      if (users.some(function (x) { return normUser(x.username) === normUser(username); })) {
+        throw new Error("اسم المستخدم ده مستخدم قبل كده.");
+      }
+      var salt = uid();
+      var hash = await sha256(salt + ":" + password);
+      var user = {
+        id: uid(), username: username.trim(),
+        salt: salt, passHash: hash,
+        color: colorFor(username), createdAt: Date.now()
+      };
+      users.push(user); lsSet(LS_USERS, users);
+      lsSet(LS_SESSION, user.id);
+      return { id: user.id, username: user.username, color: user.color };
+    }
+    var found = null;
+    for (var i = 0; i < users.length; i++) {
+      if (normUser(users[i].username) === normUser(username)) { found = users[i]; break; }
+    }
+    if (!found) throw new Error("اسم المستخدم أو كلمة المرور غلط.");
+    var check = await sha256(found.salt + ":" + password);
+    if (check !== found.passHash) throw new Error("اسم المستخدم أو كلمة المرور غلط.");
+    lsSet(LS_SESSION, found.id);
+    return { id: found.id, username: found.username, color: found.color };
+  }
+
+  async function handleFirebaseAuth(username, password, isSignup) {
+    var email = usernameEmail(username);
+    var unameKey = normUser(username);
+    if (isSignup) {
+      var existing = await fb.db.collection("usernames").doc(unameKey).get();
+      if (existing.exists) throw new Error("اسم المستخدم ده مستخدم قبل كده.");
+      var cred = await fb.auth.createUserWithEmailAndPassword(email, password);
+      var uidv = cred.user.uid;
+      var color = colorFor(username);
+      await fb.db.collection("usernames").doc(unameKey).set({ uid: uidv, username: username.trim() });
+      await fb.db.collection("users").doc(uidv).set({
+        username: username.trim(), color: color, createdAt: Date.now()
+      });
+      return { id: uidv, username: username.trim(), color: color };
+    }
+    var cred2 = await fb.auth.signInWithEmailAndPassword(email, password);
+    var snap = await fb.db.collection("users").doc(cred2.user.uid).get();
+    var p = snap.exists ? snap.data() : {};
+    return { id: cred2.user.uid, username: p.username || username.trim(), color: p.color || colorFor(username) };
+  }
+
+  $("authForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    hideAuthError();
+    var username = $("authUsername").value.trim();
+    var password = $("authPassword").value;
+    var uErr = validateUsername(username);
+    if (uErr) return showAuthError(uErr);
+    if (password.length < 6) return showAuthError("كلمة المرور لازم تكون 6 حروف على الأقل.");
+    var isSignup = authMode === "signup";
+    if (isSignup && $("authPassword2").value !== password) return showAuthError("كلمتا المرور مش زي بعض.");
+    var btn = $("authSubmitBtn");
+    btn.disabled = true; btn.textContent = "لحظة...";
+    try {
+      var user = MODE === "firebase"
+        ? await handleFirebaseAuth(username, password, isSignup)
+        : await handleLocalAuth(username, password, isSignup);
+      enterApp(user);
+      toast(isSignup ? "أهلًا بيك في رابطة الكتّاب ✒️" : "أهلًا بعودتك يا " + user.username + " 👋");
+    } catch (err) {
+      showAuthError(MODE === "firebase" ? fbErrorMessage(err) : (err.message || fbErrorMessage(err)));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = isSignup ? "اعمل الحساب وادخل" : "دخول";
+    }
+  });
+
+  async function enterApp(user) {
+    currentUser = user;
+    if (MODE === "local") refreshLocalCaches();
+    else subscribeFirebase();
+    if (!allUsers.some(function (x) { return x.id === user.id; })) {
+      allUsers.push({ id: user.id, username: user.username, color: user.color });
+    }
+    $("authScreen").hidden = true;
+    $("appScreen").hidden = false;
+    $("authForm").reset();
+    await dbSetPresence({ writingNow: false });
+    showPage("home");
+    renderAll();
+    window.scrollTo(0, 0);
+  }
+
+  $("logoutBtn").addEventListener("click", async function () {
+    if (session) await finalizeSession(false);
+    unsubscribes.forEach(function (u) { try { u(); } catch (e) {} });
+    unsubscribes = [];
+    if (MODE === "firebase" && fb) {
+      await dbSetPresence({ writingNow: false }).catch(function () {});
+      await fb.auth.signOut().catch(function () {});
+    } else {
+      try { localStorage.removeItem(LS_SESSION); } catch (e) {}
+    }
+    currentUser = null; session = null;
+    allUsers = []; allWorks = []; allDaily = []; presenceByUid = {};
+    $("appScreen").hidden = true;
+    $("authScreen").hidden = false;
+    setAuthMode("login");
+    window.scrollTo(0, 0);
+  });
+
+  /* ---------------- التنقل بين الصفحات ---------------- */
+  function showPage(name) {
+    ["home", "myworks", "people", "rankings", "editor"].forEach(function (p) {
+      $("page-" + p).classList.toggle("active", p === name);
+    });
+    document.querySelectorAll("#mainNav button").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.page === name);
+    });
+    if (name === "home") renderHome();
+    if (name === "myworks") { renderMyWorks(); renderLastSummary(); }
+    if (name === "people") renderPeople();
+    if (name === "rankings") renderRankings();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  $("mainNav").addEventListener("click", async function (e) {
+    var btn = e.target.closest("button[data-page]");
+    if (!btn) return;
+    if (session && btn.dataset.page !== "editor") await finalizeSession(false);
+    showPage(btn.dataset.page);
+  });
+  $("livePill").addEventListener("click", async function () {
+    if (session) await finalizeSession(false);
+    showPage("people");
+  });
+
+  /* ---------------- الحضور المباشر ---------------- */
+  function isWritingNow(u) {
+    var p = presenceByUid[u.id];
+    return !!(p && p.writingNow && (Date.now() - (p.updatedAt || 0)) < PRESENCE_FRESH_MS);
+  }
+  function liveNowUsers() {
+    return allUsers.filter(isWritingNow);
+  }
+
+  /* ---------------- الرئيسية ---------------- */
+  function myWorks() {
+    if (!currentUser) return [];
+    return allWorks.filter(function (w) { return w.ownerId === currentUser.id; })
+      .slice().sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+  }
+  function workCard(w, compact) {
+    var t = typeByKey[w.type] || typeByKey.other;
+    var card = document.createElement("article");
+    card.className = "work-card";
+    card.innerHTML =
+      '<span class="badge">' + t.icon + " " + esc(t.name) + "</span>" +
+      "<h3>" + esc(w.title) + "</h3>" +
+      '<div class="work-meta">آخر تعديل: ' + fmtDate(w.updatedAt) + "</div>" +
+      '<div class="work-nums"><span>📄 <strong>' + fmtNum(countWords(w.content)) + " كلمة</strong></span>" +
+      "<span>⏱️ وقت كتابة: <strong>" + fmtDuration(w.totalActiveSeconds || 0) + "</strong></span></div>" +
+      '<div class="work-actions"></div>';
+    var actions = card.querySelector(".work-actions");
+    var cont = document.createElement("button");
+    cont.type = "button"; cont.className = "btn primary"; cont.textContent = "✍️ أكمّل كتابة";
+    cont.addEventListener("click", function () { openWork(w.id); });
+    actions.appendChild(cont);
+    if (!compact) {
+      var dl = document.createElement("button");
+      dl.type = "button"; dl.className = "btn"; dl.textContent = "⬇️ النص";
+      dl.addEventListener("click", function () { downloadText(w); });
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "btn danger"; del.textContent = "🗑️ حذف";
+      del.addEventListener("click", function () { deleteWork(w.id); });
+      actions.append(dl, del);
+    }
+    return card;
+  }
+  function emptyWorksState() {
+    var d = document.createElement("div");
+    d.className = "empty-state";
+    d.innerHTML = '<span class="e-icon">📭</span>لسه مفيش أعمال.<br>دوّس «بدء كتابة جديدة» وابدأ أول عمل ليك ✒️';
+    return d;
+  }
+  function renderHome() {
+    if (!currentUser) return;
+    $("welcomeTitle").textContent = "أهلًا، " + currentUser.username + " 👋";
+    var live = liveNowUsers();
+    $("welcomeSub").textContent = "جاهز تكتب إيه النهاردة؟";
+    var strip = $("liveStrip");
+    if (!live.length) {
+      strip.textContent = "🟢 مفيش حد بيكتب دلوقتي — كن أول واحد تبدأ ✒️";
+    } else {
+      strip.innerHTML = "🟢 <strong>" + live.length + "</strong> بيكتبوا دلوقتي: " +
+        live.map(function (u) {
+          var p = presenceByUid[u.id] || {};
+          return "<strong>" + esc(u.username) + "</strong> في «" + esc(p.workTitle || "عمل") + "»";
+        }).join(" • ");
+    }
+    // بطاقات إحصائياتي النهاردة
+    var today = dateKey();
+    var mine = allDaily.filter(function (d) { return d.uid === currentUser.id && d.date === today; })[0] || { wordsAdded: 0, activeSeconds: 0 };
+    var monthRows = aggregate("month");
+    var myRank = monthRows.findIndex(function (r) { return r.user && r.user.id === currentUser.id; });
+    $("homeStats").innerHTML =
+      '<div class="stat-card"><div class="s-label">📝 كلماتي النهاردة</div><div class="s-value">' + fmtNum(mine.wordsAdded) + '</div><div class="s-sub">ووقت كتابة ' + fmtDuration(mine.activeSeconds) + "</div></div>" +
+      '<div class="stat-card"><div class="s-label">🏆 ترتيبي الشهر ده</div><div class="s-value">' + (myRank >= 0 && (mine.wordsAdded > 0 || monthRows[0].words > 0) ? "#" + (myRank + 1) : "—") + '</div><div class="s-sub">من ' + allUsers.length + " كاتب</div></div>" +
+      '<div class="stat-card"><div class="s-label">📚 أعمالي كلها</div><div class="s-value">' + myWorks().length + '</div><div class="s-sub">عمل كتبته لحد دلوقتي</div></div>';
+
+    var latest = $("latestWorks");
+    latest.innerHTML = "";
+    var mine2 = myWorks().slice(0, 3);
+    if (!mine2.length) latest.appendChild(emptyWorksState());
+    else mine2.forEach(function (w) { latest.appendChild(workCard(w, true)); });
+
+    // زرارا الاختيار
+    $("goNewBtn").onclick = function () { openNewWorkForm(); };
+    $("goWorksBtn").onclick = function () { showPage("myworks"); };
+    $("seeAllWorksBtn").onclick = function () { showPage("myworks"); };
+  }
+  function openNewWorkForm() {
+    $("newWorkCard").hidden = false;
+    hideNewWorkError();
+    setTimeout(function () { $("workTitle").focus(); }, 50);
+    $("newWorkCard").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function hideNewWorkError() { $("newWorkError").hidden = true; }
+  function showNewWorkError(msg) {
+    var el = $("newWorkError"); el.textContent = msg; el.hidden = false;
+  }
+  $("cancelNewBtn").addEventListener("click", function () { $("newWorkCard").hidden = true; });
+  $("myWorksNewBtn").addEventListener("click", function () { showPage("home"); openNewWorkForm(); });
+
+  function renderTypeChips() {
+    var wrap = $("typeChips");
+    wrap.innerHTML = "";
+    TYPES.forEach(function (t) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "type-chip" + (t.key === selectedTypeKey ? " selected" : "");
+      b.innerHTML = '<span class="t-ico">' + t.icon + "</span>" + esc(t.name);
+      b.addEventListener("click", function () {
+        selectedTypeKey = t.key;
+        renderTypeChips();
+        $("workTitle").placeholder = "اكتب اسم الـ" + t.name + " هنا...";
+        hideNewWorkError();
+      });
+      wrap.appendChild(b);
+    });
+  }
+
+  $("createWorkBtn").addEventListener("click", async function () {
+    hideNewWorkError();
+    var title = $("workTitle").value.trim();
+    if (!title) return showNewWorkError("اكتب اسم العمل الأول ✍️");
+    var btn = $("createWorkBtn");
+    btn.disabled = true; btn.textContent = "لحظة...";
+    try {
+      var id = await dbCreateWork({
+        ownerId: currentUser.id, ownerName: currentUser.username,
+        type: selectedTypeKey, title: title, content: "",
+        createdAt: Date.now(), updatedAt: Date.now(), totalActiveSeconds: 0
+      });
+      $("workTitle").value = "";
+      $("newWorkCard").hidden = true;
+      if (MODE === "firebase") {
+        // السحابة هتحدّث القايمة لوحدها بالاشتراك المباشر
+      }
+      openWork(id);
+      toast("بدأنا! ✒️ «" + title + "» — اكتب براحتك، العدّادات شغالة.");
+    } catch (e) {
+      showNewWorkError("حصلت مشكلة في إنشاء العمل. جرّب تاني.");
+    } finally {
+      btn.disabled = false; btn.textContent = "ابدأ الكتابة ✍️";
+    }
+  });
+
+  /* ---------------- أعمالي ---------------- */
+  function renderMyWorks() {
+    var wrap = $("myWorksList");
+    wrap.innerHTML = "";
+    var mine = myWorks();
+    if (!mine.length) wrap.appendChild(emptyWorksState());
+    else mine.forEach(function (w) { wrap.appendChild(workCard(w, false)); });
+  }
+  function renderLastSummary() {
+    var card = $("lastSessionCard");
+    if (!lastSummary) { card.hidden = true; return; }
+    card.hidden = false;
+    card.innerHTML = "🎉 آخر جلسة: كتبت <strong>" + fmtNum(lastSummary.words) + " كلمة</strong> في «" +
+      esc(lastSummary.title) + "» في <strong>" + fmtDuration(lastSummary.seconds) +
+      "</strong> — سرعتك " + fmtNum(speedPerMin(lastSummary.words, lastSummary.seconds)) + " كلمة/دقيقة. 🏆";
+  }
+  function downloadText(w) {
+    var t = typeByKey[w.type] || typeByKey.other;
+    var header = t.name + ": " + w.title + "\nالكاتب: " + (w.ownerName || "") +
+      " • " + fmtNum(countWords(w.content)) + " كلمة\n" + "=".repeat(40) + "\n\n";
+    var blob = new Blob([header + (w.content || "")], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = sanitizeFileName(w.title) + ".txt";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  async function deleteWork(workId) {
+    var w = allWorks.find(function (x) { return x.id === workId; });
+    if (!w) return;
+    var ok = confirm("حذف «" + w.title + "»؟\n\nالنص هيتمسح، لكن كلماتك ووقتك اللي اتحسبوا في الترتيب هيفضلوا (لأنهم اتكتبوا فعلًا).");
+    if (!ok) return;
+    if (session && session.workId === workId) await finalizeSession(false);
+    await dbDeleteWork(workId);
+    toast("اتحذف العمل 🗑️");
+  }
+
+  /* ---------------- المحرر ---------------- */
+  function openWork(workId) {
+    var w = allWorks.find(function (x) { return x.id === workId; });
+    if (!w) { toast("العمل مش موجود. حدّث الصفحة وجرّب تاني."); return; }
+    if (session && session.workId === workId) { showPage("editor"); $("editor").focus(); return; }
+    finalizeSession(false).then(function () { startSession(w); });
+  }
+  function startSession(work) {
+    session = {
+      workId: work.id,
+      wordsAdded: 0,
+      activeSeconds: 0,
+      lastWordCount: countWords(work.content),
+      running: true,
+      lastActivityAt: Date.now(),
+      pendingWords: 0,
+      pendingSeconds: 0,
+      lastCounting: null,
+      heartbeatTick: 0
+    };
+    var t = typeByKey[work.type] || typeByKey.other;
+    $("edType").textContent = t.icon + " " + t.name;
+    $("edTitle").textContent = work.title;
+    $("edMeta").textContent = "بدأت العمل " + fmtDate(work.createdAt) + " • الحفظ التلقائي شغال";
+    $("editor").value = work.content || "";
+    updatePauseBtn();
+    setSaveStatus("💾 جاهز — كل كلمة وكل ثانية كتابة بتتحسب");
+    showPage("editor");
+    updateStatsUI();
+    dbSetPresence({
+      writingNow: true, workId: work.id, workTitle: work.title, workType: work.type
+    });
+    setTimeout(function () { $("editor").focus(); }, 60);
+  }
+  function updatePauseBtn() {
+    $("pauseBtn").textContent = session && session.running ? "⏸️ إيقاف مؤقت" : "▶️ استئناف حساب الوقت";
+  }
+  function setSaveStatus(msg) { $("saveStatus").textContent = msg; }
+  function markActivity() { if (session) session.lastActivityAt = Date.now(); }
+
+  var saveTimer = null;
+  async function flushPending() {
+    if (!session) return;
+    var w = session.pendingWords, s = session.pendingSeconds;
+    session.pendingWords = 0; session.pendingSeconds = 0;
+    if (w) await dbAddDaily(w, 0);
+    if (s) {
+      await dbAddDaily(0, s);
+      await dbAddWorkSeconds(session.workId, s);
+    }
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async function () {
+      if (!session) return;
+      await dbSaveWorkContent(session.workId, $("editor").value);
+      await flushPending();
+      setSaveStatus("💾 اتحفظ ✓ " + new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    }, 900);
+  }
+
+  $("editor").addEventListener("input", function () {
+    if (!session) return;
+    markActivity();
+    if (!session.running) { session.running = true; updatePauseBtn(); }
+    var wc = countWords($("editor").value);
+    if (wc > session.lastWordCount) {
+      var delta = wc - session.lastWordCount;
+      session.wordsAdded += delta;
+      session.pendingWords += delta;
+    }
+    session.lastWordCount = wc;
+    updateStatsUI();
+    setSaveStatus("💾 بيتحفظ...");
+    scheduleSave();
+  });
+  $("editor").addEventListener("keydown", function (e) {
+    markActivity();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      scheduleSave();
+      toast("اتحفظ ✓");
+    }
+  });
+  $("editor").addEventListener("click", markActivity);
+  $("editor").addEventListener("focus", markActivity);
+
+  async function finalizeSession(showSummary) {
+    if (!session) return;
+    clearTimeout(saveTimer);
+    var work = allWorks.find(function (x) { return x.id === session.workId; });
+    var summary = {
+      title: work ? work.title : "",
+      words: session.wordsAdded,
+      seconds: session.activeSeconds
+    };
+    await dbSaveWorkContent(session.workId, $("editor").value);
+    await flushPending();
+    await dbSetPresence({ writingNow: false, workId: null, workTitle: "", workType: "" });
+    session = null;
+    if (showSummary) {
+      lastSummary = summary;
+      toast("خلصت الجلسة 🎉 كتبت " + fmtNum(summary.words) + " كلمة في " + fmtDuration(summary.seconds));
+    }
+    renderAll();
+  }
+  $("endBtn").addEventListener("click", async function () {
+    await finalizeSession(true);
+    showPage("myworks");
+  });
+  $("backFromEditorBtn").addEventListener("click", async function () {
+    await finalizeSession(true);
+    showPage("myworks");
+  });
+  $("pauseBtn").addEventListener("click", async function () {
+    if (!session) return;
+    session.running = !session.running;
+    if (session.running) session.lastActivityAt = Date.now();
+    updatePauseBtn();
+    updateTimerStatus();
+    var w = allWorks.find(function (x) { return x.id === session.workId; });
+    await dbSetPresence({
+      writingNow: session.running, workTitle: w ? w.title : "",
+      workType: w ? w.type : "", workId: session.workId
+    });
+  });
+
+  function updateStatsUI() {
+    if (!session) return;
+    var work = allWorks.find(function (x) { return x.id === session.workId; });
+    $("edTime").textContent = fmtClock(session.activeSeconds);
+    $("edSessionWords").textContent = fmtNum(session.wordsAdded);
+    $("edDocWords").textContent = fmtNum(countWords($("editor").value));
+    $("edSpeed").textContent = fmtNum(speedPerMin(session.wordsAdded, session.activeSeconds));
+    $("edTotalTime").textContent = fmtDuration((work ? work.totalActiveSeconds || 0 : 0) + session.pendingSeconds);
+    updateTimerStatus();
+  }
+  function isCounting() {
+    return !!session && session.running && !document.hidden &&
+      (Date.now() - session.lastActivityAt <= IDLE_LIMIT_MS);
+  }
+  function updateTimerStatus() {
+    var el = $("timerStatus");
+    if (!session) { el.textContent = ""; el.className = "timer-status"; return; }
+    if (!session.running) {
+      el.className = "timer-status paused";
+      el.textContent = "⏸️ المؤقت متوقف يدويًا — الكلمات لسه بتتعد وتتحفظ، بس الوقت مش بيتحسب لحد ما تدوس استئناف.";
+    } else if (document.hidden) {
+      el.className = "timer-status idle";
+      el.textContent = "⏸️ الصفحة مش ظاهرة قدامك — المؤقت واقف لحد ما ترجع.";
+    } else if (!isCounting()) {
+      el.className = "timer-status idle";
+      el.textContent = "⏸️ وقفت الكتابة من شوية فالمؤقت وقف لوحده — اكتب تاني وهيشتغل على طول.";
+    } else {
+      el.className = "timer-status live";
+      el.textContent = "● المؤقت بيتحسب دلوقتي طول ما أنت بتكتب ⏱️";
+    }
+  }
+  setInterval(function () {
+    if (!session) return;
+    var counting = isCounting();
+    if (counting) {
+      session.activeSeconds++;
+      session.pendingSeconds++;
+      session.heartbeatTick++;
+      if (session.pendingSeconds >= 5) flushPending();
+      if (session.heartbeatTick >= 12) {
+        session.heartbeatTick = 0;
+        var w = allWorks.find(function (x) { return x.id === session.workId; });
+        dbSetPresence({ writingNow: true, workId: session.workId, workTitle: w ? w.title : "", workType: w ? w.type : "" });
+      }
+    }
+    if (session.lastCounting !== counting) {
+      var wasFirst = session.lastCounting === null;
+      session.lastCounting = counting;
+      if (!wasFirst) {
+        var w2 = allWorks.find(function (x) { return x.id === session.workId; });
+        dbSetPresence({ writingNow: counting, workId: session.workId, workTitle: w2 ? w2.title : "", workType: w2 ? w2.type : "" });
+      }
+    }
+    updateStatsUI();
+  }, 1000);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && session) { scheduleSave(); }
+    updateTimerStatus();
+  });
+  window.addEventListener("beforeunload", function () {
+    if (!session) return;
+    var w = session.pendingWords, s = session.pendingSeconds;
+    if (MODE === "local") {
+      var d = localLoadData();
+      var date = dateKey(), k = currentUser.id + "|" + date;
+      if (!d.daily[k]) d.daily[k] = { uid: currentUser.id, date: date, wordsAdded: 0, activeSeconds: 0 };
+      d.daily[k].wordsAdded += w; d.daily[k].activeSeconds += s;
+      var wk = d.works.find(function (x) { return x.id === session.workId; });
+      if (wk) { wk.content = $("editor").value; wk.totalActiveSeconds = (wk.totalActiveSeconds || 0) + s; }
+      localSaveData(d);
+    }
+    // في السحابي: الحفظ الدوري كل 5 ثواني لاحق بما اتكتب
+  });
+  // تحديث دوري لعدّاد «بيكتبوا دلوقتي» حتى بدون ما حد يتحرك
+  setInterval(function () {
+    if (!currentUser) return;
+    $("liveCount").textContent = liveNowUsers().length;
+    if ($("page-people").classList.contains("active")) renderPeople();
+    if ($("page-home").classList.contains("active") && !session) renderHome();
+  }, 15000);
+
+  /* ---------------- الأشخاص ---------------- */
+  function renderPeople() {
+    if (!currentUser) return;
+    var live = liveNowUsers();
+    $("liveCount").textContent = live.length;
+    $("peopleLiveSummary").textContent = live.length
+      ? "🟢 بيكتب دلوقتي: " + live.length + " — " + live.map(function (u) { return u.username; }).join("، ")
+      : "🟢 مفيش حد بيكتب دلوقتي.";
+    var wrap = $("peopleList");
+    wrap.innerHTML = "";
+    if (!allUsers.length) {
+      wrap.innerHTML = '<div class="empty-state"><span class="e-icon">👥</span>لسه مفيش أشخاص مسجلين.</div>';
+      return;
+    }
+    var sorted = allUsers.slice().sort(function (a, b) {
+      var aw = isWritingNow(a) ? 0 : 1, bw = isWritingNow(b) ? 0 : 1;
+      if (aw !== bw) return aw - bw;
+      return String(a.username).localeCompare(String(b.username), "ar");
+    });
+    sorted.forEach(function (u) {
+      var worksCount = allWorks.filter(function (w) { return w.ownerId === u.id; }).length;
+      var writing = isWritingNow(u);
+      var p = presenceByUid[u.id] || {};
+      var t = typeByKey[p.workType] || typeByKey.other;
+      var row = document.createElement("div");
+      row.className = "person-row" + (writing ? " writing-now" : "");
+      var statusHtml = writing
+        ? '<span class="now">🟢 بيكتب دلوقتي في «' + esc(p.workTitle || "—") + "» (" + esc(t.name) + ")</span>"
+        : '<span class="idle">⚪ مش بيكتب دلوقتي</span>';
+      row.innerHTML =
+        '<span class="avatar" style="background:' + esc(u.color || colorFor(u.username)) + '">' + esc(initialOf(u.username)) + "</span>" +
+        '<div class="person-main"><div class="person-name">' + esc(u.username) +
+        (u.id === currentUser.id ? ' <span class="me-tag">ده أنت</span>' : "") + "</div>" +
+        '<div class="person-status">' + statusHtml + "</div></div>" +
+        '<div class="person-meta">📚 عمل <strong>' + worksCount + "</strong> عمل<br>انضم " + fmtDate(u.createdAt || Date.now()) + "</div>";
+      wrap.appendChild(row);
+    });
+  }
+
+  /* ---------------- الترتيب ---------------- */
+  function periodFilter(range, date) {
+    var today = dateKey();
+    if (range === "today") return date === today;
+    if (range === "month") return String(date).slice(0, 7) === today.slice(0, 7);
+    return String(date).slice(0, 4) === today.slice(0, 4);
+  }
+  function periodLabel(range) {
+    var today = dateKey();
+    if (range === "today") return "ترتيب النهاردة — " + fmtDate(Date.now());
+    if (range === "month") return "ترتيب الشهر ده (" + today.slice(0, 7) + ")";
+    return "ترتيب السنة دي (" + today.slice(0, 4) + ") — الحصيلة الكبيرة في آخر السنة 🥇";
+  }
+  function aggregate(range) {
+    var map = new Map();
+    allUsers.forEach(function (u) {
+      map.set(u.id, { user: u, words: 0, seconds: 0 });
+    });
+    allDaily.forEach(function (d) {
+      if (!periodFilter(range, d.date)) return;
+      var row = map.get(d.uid);
+      if (!row) {
+        row = { user: { id: d.uid, username: "مستخدم", color: colorFor(d.uid) }, words: 0, seconds: 0 };
+        map.set(d.uid, row);
+      }
+      row.words += d.wordsAdded || 0;
+      row.seconds += d.activeSeconds || 0;
+    });
+    return Array.from(map.values()).sort(function (a, b) {
+      return b.words - a.words || b.seconds - a.seconds ||
+        String(a.user.username).localeCompare(String(b.user.username), "ar");
+    });
+  }
+  $("rankTabs").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-range]");
+    if (!btn) return;
+    rankRange = btn.dataset.range;
+    document.querySelectorAll("#rankTabs button").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.range === rankRange);
+    });
+    renderRankings();
+  });
+  function renderRankings() {
+    if (!currentUser) return;
+    $("rankPeriodLabel").textContent = periodLabel(rankRange);
+    var rows = aggregate(rankRange);
+    var wrap = $("rankList");
+    wrap.innerHTML = "";
+    var hasData = rows.some(function (r) { return r.words > 0 || r.seconds > 0; });
+    if (!hasData) {
+      wrap.innerHTML = '<div class="empty-state"><span class="e-icon">📭</span>لسه مفيش كتابة في الفترة دي.<br>اكتب أول جلسة وخلي اسمك يظهر في الترتيب 🏆</div>';
+      return;
+    }
+    var medals = ["🥇", "🥈", "🥉"];
+    var maxWords = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.words; })));
+    rows.forEach(function (r, i) {
+      var row = document.createElement("div");
+      row.className = "rank-row" + (i === 0 ? " top1" : "");
+      var pct = r.words > 0 ? Math.max(3, Math.round(r.words / maxWords * 100)) : 0;
+      row.innerHTML =
+        '<div class="rank-pos">' + (i < 3 ? medals[i] : "#" + (i + 1)) + "</div>" +
+        '<span class="avatar" style="width:44px;height:44px;background:' + esc(r.user.color || colorFor(r.user.username)) + '">' + esc(initialOf(r.user.username)) + "</span>" +
+        '<div><div class="rank-name">' + esc(r.user.username) +
+        (r.user.id === currentUser.id ? ' <span class="me-tag">ده أنت</span>' : "") + "</div>" +
+        '<div class="rank-bar"><div style="width:' + pct + '%"></div></div></div>' +
+        '<div class="rank-nums"><strong>' + fmtNum(r.words) + '</strong> كلمة<span class="r-sub">⏱️ ' +
+        fmtDuration(r.seconds) + " • " + fmtNum(speedPerMin(r.words, r.seconds)) + " كلمة/دقيقة</span></div>";
+      wrap.appendChild(row);
+    });
+  }
+
+  /* ---------------- رسم عام ---------------- */
+  function renderAll() {
+    if (!currentUser) return;
+    $("sessionUser").textContent = "@" + currentUser.username;
+    $("liveCount").textContent = liveNowUsers().length;
+    renderTypeChips();
+    renderHome();
+    renderMyWorks();
+    renderLastSummary();
+    renderPeople();
+    renderRankings();
+    if (session) updateStatsUI();
+  }
+
+  /* ---------------- بداية ---------------- */
+  async function init() {
+    setAuthMode("login");
+    renderTypeChips();
+    var banner = $("modeBanner"), help = $("firebaseHelp");
+    if (MODE === "firebase") {
+      banner.textContent = "☁️ الوضع السحابي شغال — حساباتكم وترتيبكم هيتزامن بين الأجهزة تلقائيًا.";
+      help.hidden = true;
+      try {
+        var restored = await initFirebase();
+        if (restored) { await enterApp(restored); return; }
+        if (fb && !fb.auth.currentUser) { /* لسه على شاشة الدخول */ }
+      } catch (e) {
+        MODE = "local";
+        banner.textContent = "⚠️ تعذر الاتصال بخدمة Firebase (تأكد من المفاتيح والإنترنت) — اشتغلنا بالوضع المحلي مؤقتًا.";
+        help.hidden = false;
+      }
+      if (MODE === "firebase" && fb) {
+        fb.auth.onAuthStateChanged(async function (user) {
+          if (user && !currentUser) {
+            try {
+              var snap = await fb.db.collection("users").doc(user.uid).get();
+              var p = snap.exists ? snap.data() : {};
+              await enterApp({ id: user.uid, username: p.username || "مستخدم", color: p.color || colorFor(p.username || user.uid) });
+            } catch (e) {}
+          }
+        });
+      }
+    } else {
+      banner.textContent = "🧪 وضع محلي تجريبي على الجهاز ده — للزامنة الحقيقية بين الأجهزة فعّل الخطوات اللي تحت (Firebase مجاني).";
+      var savedId = null;
+      try { savedId = JSON.parse(localStorage.getItem(LS_SESSION) || "null"); } catch (e) {}
+      if (savedId) {
+        refreshLocalCaches();
+        var me = allUsers.find(function (u) { return u.id === savedId; });
+        if (me) { enterApp(me); return; }
+      }
+    }
+  }
+  init();
+})();
